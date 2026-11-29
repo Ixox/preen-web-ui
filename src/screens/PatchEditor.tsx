@@ -29,7 +29,7 @@ const Row = styled.div<RowProps>`
 
 const BaseFMGrid = styled.div`
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(400px, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   width: 100%;
 
   background: ${props => props.theme.colors.panel};
