@@ -60,7 +60,6 @@ describe('capability parsing', () => {
   it('reports feature bits', () => {
     expect(supportsFeature(CURRENT_FIRMWARE, CAPABILITY_BITS.OPERATOR_PHASE)).toBe(false);
     expect(supportsFeature(FULL_CAPABILITIES, CAPABILITY_BITS.OPERATOR_PHASE)).toBe(true);
-    expect(supportsFeature(FULL_CAPABILITIES, CAPABILITY_BITS.LFO_MIDI_CLOCK)).toBe(true);
   });
 });
 

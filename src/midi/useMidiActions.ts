@@ -3,11 +3,10 @@ import { usePreenFM3Midi } from './usePreenFM3Midi';
 import { useCurrentPatch, usePatchStore } from '../stores/patchStore';
 import { requestPatchDump, sendNRPN, clearNRPNQueue, drainNRPNQueue } from './midiService';
 import { PreenFM3Parser } from './preenFM3Parser';
-import { CAPABILITY_BITS, CAPABILITY_NRPNS, formatTimbreMfxNrpnDetail } from './preenFmConstants';
+import { CAPABILITY_NRPNS, formatTimbreMfxNrpnDetail } from './preenFmConstants';
 import {
   capabilityNrpnExclude,
   sanitizeUnsupportedDestinations,
-  supportsFeature,
 } from './capabilities';
 import { patchToNRPNMessages, type PatchToNRPNOptions } from './patchSerializer';
 import { useSynthStore } from '../stores/synthStore';
@@ -55,7 +54,6 @@ export const useMidiActions = () => {
     const pushOptions: PatchToNRPNOptions = {
       ...options,
       exclude: new Set([...(options?.exclude ?? []), ...capabilityNrpnExclude(capabilities)]),
-      lfoMidiClockSupported: supportsFeature(capabilities, CAPABILITY_BITS.LFO_MIDI_CLOCK),
     };
     const nrpnMessages = patchToNRPNMessages(patch, pushOptions);
     console.log(`📤 ${nrpnMessages.length} messages NRPN à envoyer (via queue, ~${nrpnMessages.length * 10}ms)`);

@@ -1155,12 +1155,11 @@ export const CAPABILITY_BITS = {
   LFO_RETRIGGER: 6,
   EXTENDED_MATRIX_DESTS: 7,
   LFO_ENV_CURVES: 8,
-  LFO_MIDI_CLOCK: 9,
 } as const;
 
 export type CapabilityBit = typeof CAPABILITY_BITS[keyof typeof CAPABILITY_BITS];
 
-export const CAPABILITY_FEATURE_BIT_COUNT = 10;
+export const CAPABILITY_FEATURE_BIT_COUNT = 9;
 
 export interface FirmwareCapabilities {
   featureBits: number;
