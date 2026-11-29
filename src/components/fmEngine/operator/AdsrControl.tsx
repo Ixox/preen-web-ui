@@ -20,6 +20,15 @@ const AdsrContainer = styled.div`
   border-radius: 4px;
 `;
 
+const AdsrHeader = styled.div`
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: ${props => props.theme.colors.textSecondary};
+  padding: 4px 6px 0;
+`;
+
 const StyledSvg = styled.svg`
   display: block;
   width: 100%;
@@ -673,6 +682,7 @@ const AdsrControl: React.FC<AdsrControlProps> = ({ operatorId }) => {
 
   return (
     <AdsrContainer ref={containerRef}>
+      <AdsrHeader>Envelope</AdsrHeader>
       <StyledSvg ref={svgRef} />
       {/* Tooltip affiché au même endroit pour drag et hover */}
       {infoToShow && (

@@ -120,8 +120,7 @@ const OperatorControl = styled.div<{ $isHighlighted?: boolean }>`
   
   ${props => props.$isHighlighted && `
     border-color: ${props.theme.colors.highlight};
-    box-shadow: 0 0 10px ${props.theme.colors.highlightGlow};
-    transition: border-color 0.03s ease, box-shadow 0.03s ease;
+    transition: border-color 0.03s ease;
   `}
 `;
 

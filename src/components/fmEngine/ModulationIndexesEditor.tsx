@@ -58,16 +58,16 @@ const ModulationItem = styled.div`
   gap: 4px;
   padding: 4px 8px;
   background: ${props => props.theme.colors.background};
+  border: 1px solid transparent;
   border-radius: 4px;
   width: 100%;
   max-width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  transition: background 0.15s;
+  transition: border-color 0.15s;
 
   &:hover {
-    background: linear-gradient(rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.01)),
-      ${props => props.theme.colors.background};
+    border-color: ${props => props.theme.colors.highlight};
   }
 `;
 

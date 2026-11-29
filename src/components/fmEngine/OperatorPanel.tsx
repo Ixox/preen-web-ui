@@ -16,13 +16,12 @@ import { useSupportsFeature } from '../../synth/useSynthCapabilities';
 
 const PanelContainer = styled.div<{ $isHighlighted?: boolean }>`
   background-color: ${props => props.theme.colors.panelHover};
-  padding: 6px;
   border-radius: 8px;
   border: 1px solid ${props => props.$isHighlighted ? props.theme.colors.highlight : props.theme.colors.border};
-  box-shadow: ${props => props.$isHighlighted ? `0 0 10px ${props.theme.colors.highlightGlow}` : 'none'};
-  transition: ${props => props.$isHighlighted ? 'border-color 0.03s ease, box-shadow 0.03s ease' : 'border-color 0.5s ease, box-shadow 0.5s ease'};
+  transition: ${props => props.$isHighlighted ? 'border-color 0.03s ease' : 'border-color 0.5s ease'};
   width: 100%;
   box-sizing: border-box;
+  overflow: hidden;
   h3 {
     color: ${props => props.theme.colors.text};
     font-size: 1rem;
@@ -30,8 +29,18 @@ const PanelContainer = styled.div<{ $isHighlighted?: boolean }>`
   }
 `;
 
+const PanelHeader = styled.div`
+  background: rgba(0, 0, 0, 0.12);
+  padding: 4px 8px;
+  border-bottom: 1px solid ${props => props.theme.colors.border};
+`;
+
+const PanelBody = styled.div`
+  padding: 6px;
+`;
+
 const Title = styled.h3`
-  margin: 0 0 4px;
+  margin: 0;
 `;
 
 /** Top widget bar: Frequency, Fine Tune, Keyboard Tracking, Shape. */
@@ -79,8 +88,11 @@ export const OperatorPanel = ({ opNumber }: OperatorPanelProps) => {
       onMouseEnter={() => setHighlightedNode(opNumber)}
       onMouseLeave={() => setHighlightedNode(null)}
     >
-      <Title>{t('operator.title', { number: opNumber })}</Title>
+      <PanelHeader>
+        <Title>{t('operator.title', { number: opNumber })}</Title>
+      </PanelHeader>
 
+      <PanelBody>
       <WidgetBar>
         <KnobBase
           label={t('operator.frequency')}
@@ -171,6 +183,7 @@ export const OperatorPanel = ({ opNumber }: OperatorPanelProps) => {
         </ControlsRow>
       )}
 
+      </PanelBody>
     </PanelContainer>
   );
 };

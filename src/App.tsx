@@ -17,13 +17,15 @@ import { useMidiActions } from './midi/useMidiActions';
 import { useLiveMidiListener } from './midi/liveMidiListener';
 import { useCapabilityQuery } from './synth/useSynthCapabilities';
 import { useUIStore } from './stores/uiStore';
+import { useSynthStore } from './stores/synthStore';
 import { useSpectrogramBridge } from './stores/spectrogramBridge';
 import { useAuthStore } from './stores/authStore';
 import { CommunityScreen } from './screens/CommunityScreen';
 import { Preenfm3Console } from './screens/console';
 import { UserCurves } from './screens/UserCurves';
-import { USE_MIDI_DEVICE } from './config';
+import { USE_MIDI_DEVICE, USE_CONSOLE_DEVICE } from './config';
 import { useSerialPatchSync } from './serial/useSerialPatchSync';
+import { useConsolePresets } from './serial/useConsolePresets';
 
 type AppScreen = 'preenfm3' | 'user' | 'patch' | 'modulations' | 'arp' | 'effects' | 'tools' | 'community';
 
@@ -223,6 +225,39 @@ const Nav = styled.nav<{ $maxWidth: number }>`
   }
 `;
 
+const ConsoleInfo = styled.div`
+  flex: 1 1 auto;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 16px;
+  padding: 0 8px 6px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+
+  .console-info-num {
+    font-size: 1.4rem;
+    font-weight: 700;
+    line-height: 1;
+    color: ${props => props.theme.colors.primary};
+  }
+
+  .console-info-name {
+    font-size: 1.15rem;
+    color: ${props => props.theme.colors.text};
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .console-info-engine {
+    font-size: 0.8rem;
+    color: ${props => props.theme.colors.textMuted};
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+`;
+
 const Main = styled.main<{ $maxWidth: number }>`
   padding: 8px 0 0 0;
   margin: 0 auto;
@@ -241,6 +276,9 @@ export default function App() {
   useSerialPatchSync();
   const { isListening: audioListening, requestedListening, setRequestedListening } = useSpectrogramBridge();
   const { restoreSession } = useAuthStore();
+  const selectedTimbre = useSynthStore((s) => s.selectedTimbre);
+  const presets = useConsolePresets();
+  const currentPreset = presets.find((p) => Number(p.num) === selectedTimbre);
 
   // Restore JWT session on mount
   useEffect(() => {
@@ -295,28 +333,42 @@ export default function App() {
             <button onClick={() => setCurrentScreen('arp')} className={currentScreen === 'arp' ? 'active' : ''}>
               {t('nav.arp')}
             </button>
-            <button onClick={() => setCurrentScreen('tools')} className={currentScreen === 'tools' ? 'active' : ''}>
-              {t('nav.tools')}
-            </button>
-            <button onClick={() => setCurrentScreen('community')} className={currentScreen === 'community' ? 'active' : ''}>
-              {t('nav.community')}
-            </button>
+            {!USE_CONSOLE_DEVICE && (
+              <button onClick={() => setCurrentScreen('tools')} className={currentScreen === 'tools' ? 'active' : ''}>
+                {t('nav.tools')}
+              </button>
+            )}
+            {!USE_CONSOLE_DEVICE && (
+              <button onClick={() => setCurrentScreen('community')} className={currentScreen === 'community' ? 'active' : ''}>
+                {t('nav.community')}
+              </button>
+            )}
           </div>
-          
+
+          {USE_CONSOLE_DEVICE && (
+            <ConsoleInfo>
+              <span className="console-info-num">{selectedTimbre}</span>
+              <span className="console-info-name">{currentPreset?.name || '—'}</span>
+              <span className="console-info-engine">{currentPreset?.field || '—'}</span>
+            </ConsoleInfo>
+          )}
+
           <div className="nav-right">
             {USE_MIDI_DEVICE && (
               <TestButton onClick={() => setShowCCTester(prev => !prev)}>
                 🧪 Test CC
               </TestButton>
             )}
-            <AudioToggleButton
-              $active={audioListening}
-              onClick={() => setRequestedListening(!requestedListening)}
-              title={audioListening ? 'Stop audio input' : 'Start audio input'}
-            >
-              <AudioStatusDot $active={audioListening} />
-              IN
-            </AudioToggleButton>
+            {!USE_CONSOLE_DEVICE && (
+              <AudioToggleButton
+                $active={audioListening}
+                onClick={() => setRequestedListening(!requestedListening)}
+                title={audioListening ? 'Stop audio input' : 'Start audio input'}
+              >
+                <AudioStatusDot $active={audioListening} />
+                IN
+              </AudioToggleButton>
+            )}
             {USE_MIDI_DEVICE && (
               <>
                 <MidiMenu />

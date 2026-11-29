@@ -1099,6 +1099,9 @@ const PreenSpectrogram = forwardRef<PreenSpectrogramHandle>(
     }, []);
 
     useEffect(() => {
+      // navigator.mediaDevices is undefined in non-secure contexts
+      // (e.g. served over plain HTTP on a LAN IP). Degrade gracefully.
+      if (!navigator.mediaDevices) return;
       refreshDevices();
       navigator.mediaDevices.addEventListener('devicechange', refreshDevices);
       return () =>

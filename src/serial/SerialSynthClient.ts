@@ -400,12 +400,6 @@ export class SerialSynthClient extends BaseSynthClient {
     if (event.timbre !== this.timbre) return;
     const value = stepToValue(event.ordinal, event.step);
     const ordinal = event.ordinal;
-    const label = debugParamLabel(ordinal);
-    if (label) {
-      debugLog(
-        `📥 LIVE ${label} ord=${ordinal} step=${event.step} value=${value} (timbre ${event.timbre})`,
-      );
-    }
     this.emit({
       type: 'patch.update',
       apply: (patch) => applyOrdinalToPatch(patch, ordinal, value),

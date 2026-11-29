@@ -1,6 +1,7 @@
 import { ByteQueue } from './ByteQueue';
 import type { SerialPort } from './webSerial';
 import { debugLog } from '../utils/debug';
+import { describeParam } from './pfm3Params';
 import {
   decodeRawShot,
   decodeRleShot,
@@ -671,6 +672,9 @@ export class Preenfm3Serial {
     if (line.startsWith('E ')) {
       const event = parseEventLine(line);
       if (event) {
+        debugLog(
+          `📥 CONSOLE E ${describeParam(event.ordinal, event.step)} (timbre ${event.timbre})`,
+        );
         this.emit('paramEvent', event);
         return;
       }

@@ -277,3 +277,11 @@ export function stepToValue(ordinal: number, stepIndex: number): number {
   if (d.step <= 0) return stepIndex;
   return d.min + stepIndex * d.step;
 }
+
+/** Human-readable description of a param change, for debug logging. */
+export function describeParam(ordinal: number, step: number): string {
+  const d = PFM3_PARAMS[ordinal];
+  if (!d) return `ord=${ordinal} step=${step} (unknown)`;
+  const name = d.name ? `${d.block}/${d.name}` : d.block;
+  return `${name} ord=${ordinal} step=${step} value=${stepToValue(ordinal, step)}`;
+}

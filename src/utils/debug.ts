@@ -1,4 +1,4 @@
-export const DEBUG = false;
+export const DEBUG = true;
 
 export const debugLog = (...args: unknown[]) => {
   if (DEBUG) {
