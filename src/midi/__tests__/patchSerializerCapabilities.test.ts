@@ -56,7 +56,6 @@ describe('capability-aware patch push', () => {
   it('sends every feature NRPN when all features are supported', () => {
     const messages = patchToNRPNMessages(makePatch(), {
       exclude: capabilityNrpnExclude(FULL_CAPABILITIES),
-      lfoMidiClockSupported: true,
     });
 
     expect(hasAddress(messages, 1, 120)).toBe(true);
@@ -67,7 +66,7 @@ describe('capability-aware patch push', () => {
     expect(hasAddress(messages, 2, 24)).toBe(true);
   });
 
-  it('falls back to internal LFO frequency when MIDI clock is unsupported', () => {
+  it('sends MIDI clock for LFOs in Ext sync mode', () => {
     const patch = makePatch();
     const lfos = patch.lfos;
     if (!lfos) throw new Error('patch has no LFOs');
@@ -78,11 +77,9 @@ describe('capability-aware patch push', () => {
       frequency: 5,
     };
 
-    const withClock = patchToNRPNMessages(patch, { lfoMidiClockSupported: true });
-    const withoutClock = patchToNRPNMessages(patch, { lfoMidiClockSupported: false });
+    const messages = patchToNRPNMessages(patch);
 
-    expect(valueAt(withClock, 1, 41)).toBe(MIDI_CLOCK_NRPN.MC);
-    expect(valueAt(withoutClock, 1, 41)).toBe(500);
+    expect(valueAt(messages, 1, 41)).toBe(MIDI_CLOCK_NRPN.MC);
   });
 
   it('pushes sanitized matrix destinations instead of unsupported IDs', () => {

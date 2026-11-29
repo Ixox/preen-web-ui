@@ -1146,21 +1146,19 @@ export const CAPABILITY_NRPNS = {
 } as const;
 
 export const CAPABILITY_BITS = {
-  OPERATOR_PHASE: 0,
-  OPERATOR_WARP: 1,
-  ENGINE_DECIMATION: 2,
-  VOICE_PRIORITY: 3,
-  STEP_SEQ_MODES: 4,
-  EXTENDED_ARP: 5,
-  LFO_RETRIGGER: 6,
+  OPERATOR_PHASE: 1,
+  OPERATOR_WARP: 2,
+  ENGINE_DECIMATION: 3,
+  VOICE_PRIORITY: 4,
+  STEP_SEQ_MODES: 5,
+  EXTENDED_ARP: 6,
   EXTENDED_MATRIX_DESTS: 7,
   LFO_ENV_CURVES: 8,
-  LFO_MIDI_CLOCK: 9,
 } as const;
 
 export type CapabilityBit = typeof CAPABILITY_BITS[keyof typeof CAPABILITY_BITS];
 
-export const CAPABILITY_FEATURE_BIT_COUNT = 10;
+export const CAPABILITY_FEATURE_BIT_COUNT = 9;
 
 export interface FirmwareCapabilities {
   featureBits: number;
@@ -1168,7 +1166,7 @@ export interface FirmwareCapabilities {
   protocolVersion: number;
 }
 
-export const FULL_FEATURE_BITS = (1 << CAPABILITY_FEATURE_BIT_COUNT) - 1;
+export const FULL_FEATURE_BITS = ((1 << CAPABILITY_FEATURE_BIT_COUNT) - 1) & ~1;
 
 export const FULL_CAPABILITIES: FirmwareCapabilities = {
   featureBits: FULL_FEATURE_BITS,

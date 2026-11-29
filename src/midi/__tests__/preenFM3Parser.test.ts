@@ -630,7 +630,7 @@ describe('Firmware capability NRPNs (MSB=127)', () => {
   it('assumes full pvig support when no capability block arrives', () => {
     const parser = new PreenFM3Parser();
     expect(parser.getCapabilities()).toEqual({
-      featureBits: 0x3ff,
+      featureBits: 0x1fe,
       lfoShapeMax: 26,
       protocolVersion: 1,
     });
@@ -656,6 +656,6 @@ describe('Firmware capability NRPNs (MSB=127)', () => {
     const parser = new PreenFM3Parser();
     parser.addNRPN({ paramMSB: 127, paramLSB: 126, valueMSB: 0, valueLSB: 0 });
     parser.reset();
-    expect(parser.getCapabilities().featureBits).toBe(0x3ff);
+    expect(parser.getCapabilities().featureBits).toBe(0x1fe);
   });
 });

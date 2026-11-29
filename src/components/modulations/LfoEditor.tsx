@@ -9,8 +9,6 @@ import { sendLfoParamNRPN } from '../../midi/midiService';
 import { LFO_TYPES } from '../../types/lfo';
 import { useThemeStore } from '../../theme/themeStore';
 import { StyledSelect } from '../StyledSelect';
-import { CAPABILITY_BITS } from '../../midi/preenFmConstants';
-import { useSupportsFeature } from '../../midi/useSynthCapabilities';
 
 const LfoContainer = styled.div`
   background: ${props => props.theme.colors.panel};
@@ -100,8 +98,6 @@ export const LfoEditor: React.FC = () => {
   const lfo = useLfo(activeLfo);
   const { theme } = useThemeStore();
   const { t } = useTranslation();
-  const supportsLfoMidiClock = useSupportsFeature(CAPABILITY_BITS.LFO_MIDI_CLOCK);
-  const effectiveSyncMode = supportsLfoMidiClock ? lfo.syncMode : 'Int';
 
   // Helper: send correct NRPN for frequency or MIDI clock
   const sendLfoFrequencyOrClock = (freqOrMode: number | MidiClockMode) => {
@@ -129,7 +125,7 @@ export const LfoEditor: React.FC = () => {
       <WaveformRow>
         <LfoWaveformSelector
           value={lfo.shape}
-          frequency={effectiveSyncMode === 'Int' ? lfo.frequency : 10}
+          frequency={lfo.syncMode === 'Int' ? lfo.frequency : 10}
           keysync={lfo.keysync !== 'Off' ? (lfo.keysync as number) : undefined}
           phase={typeof lfo.phase === 'number' ? lfo.phase : 0}
           onChange={(shape) => {
@@ -141,7 +137,6 @@ export const LfoEditor: React.FC = () => {
       </WaveformRow>
 
       <LfoControls>
-      {supportsLfoMidiClock && (
       <div style={{ width: "100%" }}>
           <ControlLabel>{t('lfo.syncMode')}</ControlLabel>
           <label>
@@ -164,10 +159,9 @@ export const LfoEditor: React.FC = () => {
             {lfo.syncMode === 'Ext' ? t('lfo.external') : t('lfo.internal')}
           </label>
         </div>
-      )}
 
         <ControlGroup>
-          {effectiveSyncMode === 'Int' ? (
+          {lfo.syncMode === 'Int' ? (
             <KnobBase
               size={60}
               knobRadius={16}
@@ -178,7 +172,7 @@ export const LfoEditor: React.FC = () => {
               defaultValue={5}
               onChange={(frequency) => {
                 // If user sets freq > 99.9, switch to Ext and send default MIDI clock
-                if (frequency > 99.9 && supportsLfoMidiClock) {
+                if (frequency > 99.9) {
                   const defaultClock = lfo.midiClockMode || MIDI_CLOCK_MODES[0];
                   updateLfo(activeLfo, { syncMode: 'Ext', midiClockMode: defaultClock });
                   sendLfoFrequencyOrClock(defaultClock);
