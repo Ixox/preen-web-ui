@@ -17,7 +17,7 @@ const PanelContainer = styled.div<{ $isHighlighted?: boolean }>`
   background-color: ${props => props.theme.colors.panelHover};
   padding: 6px;
   border-radius: 8px;
-  border: 2px solid ${props => props.$isHighlighted ? props.theme.colors.highlight : props.theme.colors.border};
+  border: 1px solid ${props => props.$isHighlighted ? props.theme.colors.highlight : props.theme.colors.border};
   box-shadow: ${props => props.$isHighlighted ? `0 0 10px ${props.theme.colors.highlightGlow}` : 'none'};
   transition: ${props => props.$isHighlighted ? 'border-color 0.03s ease, box-shadow 0.03s ease' : 'border-color 0.5s ease, box-shadow 0.5s ease'};
   width: 100%;

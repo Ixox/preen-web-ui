@@ -115,7 +115,7 @@ const OperatorControl = styled.div<{ $isHighlighted?: boolean }>`
   padding: 14px 18px;
   background: ${props => props.theme.colors.panelHover};
   border-radius: 6px;
-  border: 2px solid ${props => props.theme.colors.border};
+  border: 1px solid ${props => props.theme.colors.border};
   transition: border-color 0.5s ease, box-shadow 0.5s ease;
   
   ${props => props.$isHighlighted && `
