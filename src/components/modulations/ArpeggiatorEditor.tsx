@@ -15,22 +15,10 @@ import { useThemeStore } from '../../theme/themeStore';
 import { StyledSelect } from '../StyledSelect';
 import { ControlGroup, ControlLabel, SyncBpmControls } from './SyncBpmControls';
 import { StepGridEditor, type StepModeVisualStyle } from './StepGridEditor';
-import {
-  sendArpeggiatorClock,
-  sendArpeggiatorBpm,
-  sendArpeggiatorDirection,
-  sendArpeggiatorOctave,
-  sendArpeggiatorPattern,
-  sendArpeggiatorDivision,
-  sendArpeggiatorDuration,
-  sendArpeggiatorLatch,
-  sendArpeggiatorEuclideanSeed,
-  sendArpeggiatorUserPatternLength,
-  sendArpeggiatorUserStepState,
-  sendArpeggiatorUserStepAction,
-} from '../../midi/midiService';
-import { arpStepValueToState, CAPABILITY_BITS } from '../../midi/preenFmConstants';
-import { useSupportsFeature } from '../../midi/useSynthCapabilities';
+import { getSynthClient } from '../../synth/createSynthClient';
+import { arpStepValueToState } from '../../params';
+import { CAPABILITY_BITS } from '../../params';
+import { useSupportsFeature } from '../../synth/useSynthCapabilities';
 
 const ArpContainer = styled.div`
   background: ${props => props.theme.colors.panel};
@@ -183,7 +171,7 @@ export const ArpeggiatorEditor: React.FC = () => {
       const prevState = arpStepValueToState(patternData.steps[s] ?? 0, mode);
       const nextState = arpStepValueToState(steps[s] ?? 0, mode);
       if (prevState !== nextState) {
-        sendArpeggiatorUserStepState(userPatternIndex, s, nextState);
+        getSynthClient().setArpeggiatorUserStepState(userPatternIndex, s, nextState);
       }
     }
   };
@@ -196,13 +184,13 @@ export const ArpeggiatorEditor: React.FC = () => {
     modes[stepIndex] = mode;
 
     if (mode === 'Off') {
-      sendArpeggiatorUserStepState(userPatternIndex, stepIndex, 0);
+      getSynthClient().setArpeggiatorUserStepState(userPatternIndex, stepIndex, 0);
     } else {
       if (prevMode === 'Off') {
         const state = arpStepValueToState(patternData.steps[stepIndex] ?? 75, mode);
-        sendArpeggiatorUserStepState(userPatternIndex, stepIndex, state);
+        getSynthClient().setArpeggiatorUserStepState(userPatternIndex, stepIndex, state);
       }
-      sendArpeggiatorUserStepAction(userPatternIndex, stepIndex, mode);
+      getSynthClient().setArpeggiatorUserStepAction(userPatternIndex, stepIndex, mode);
     }
 
     updateArpeggiator({
@@ -223,7 +211,7 @@ export const ArpeggiatorEditor: React.FC = () => {
         [key]: { ...patternData, length: clamped },
       },
     });
-    sendArpeggiatorUserPatternLength(userPatternIndex, clamped);
+    getSynthClient().setArpeggiatorUserPatternLength(userPatternIndex, clamped);
   };
 
   return (
@@ -241,14 +229,14 @@ export const ArpeggiatorEditor: React.FC = () => {
           onSyncChange={(e) => {
             const clockSource = e.target.value as ArpClock;
             updateArpeggiator({ clockSource });
-            sendArpeggiatorClock(clockSource);
+            getSynthClient().setArpeggiatorClock(clockSource);
           }}
           selectWidth="120px"
           showBpm={arp.clockSource === 'Int'}
           bpm={arp.clock}
           onBpmChange={(clock) => {
             updateArpeggiator({ clock });
-            sendArpeggiatorBpm(clock);
+            getSynthClient().setArpeggiatorBpm(clock);
           }}
           bpmColor={theme.colors.knobArp}
           bpmKnobSize={60}
@@ -263,7 +251,7 @@ export const ArpeggiatorEditor: React.FC = () => {
             onChange={(e) => {
               const direction = e.target.value as ArpDirection;
               updateArpeggiator({ direction });
-              sendArpeggiatorDirection(direction);
+              getSynthClient().setArpeggiatorDirection(direction);
             }}
           >
             {directions.map((dir) => (
@@ -286,7 +274,7 @@ export const ArpeggiatorEditor: React.FC = () => {
             defaultValue={1}
             onChange={(octave) => {
               updateArpeggiator({ octave });
-              sendArpeggiatorOctave(octave);
+              getSynthClient().setArpeggiatorOctave(octave);
             }}
             color={theme.colors.knobVolume}
             backgroundColor={theme.colors.knobBackground}
@@ -305,7 +293,7 @@ export const ArpeggiatorEditor: React.FC = () => {
             onChange={(e) => {
               const pattern = e.target.value as ArpPattern;
               updateArpeggiator({ pattern });
-              sendArpeggiatorPattern(pattern);
+              getSynthClient().setArpeggiatorPattern(pattern);
             }}
           >
             {patterns.map((pattern) => (
@@ -325,7 +313,7 @@ export const ArpeggiatorEditor: React.FC = () => {
             onChange={(e) => {
               const division = e.target.value as ArpDivision;
               updateArpeggiator({ division });
-              sendArpeggiatorDivision(division);
+              getSynthClient().setArpeggiatorDivision(division);
             }}
           >
             {divisions.map((div) => (
@@ -345,7 +333,7 @@ export const ArpeggiatorEditor: React.FC = () => {
             onChange={(e) => {
               const duration = e.target.value as ArpDuration;
               updateArpeggiator({ duration });
-              sendArpeggiatorDuration(duration);
+              getSynthClient().setArpeggiatorDuration(duration);
             }}
           >
             {durations.map((dur) => (
@@ -365,7 +353,7 @@ export const ArpeggiatorEditor: React.FC = () => {
             onChange={(e) => {
               const latch = e.target.value as ArpLatch;
               updateArpeggiator({ latch });
-              sendArpeggiatorLatch(latch);
+              getSynthClient().setArpeggiatorLatch(latch);
             }}
           >
             {latchModes.map((latch) => (
@@ -390,7 +378,7 @@ export const ArpeggiatorEditor: React.FC = () => {
               onChange={(seed) => {
                 const rounded = Math.round(seed);
                 updateArpeggiator({ euclideanSeed: rounded });
-                sendArpeggiatorEuclideanSeed(rounded);
+                getSynthClient().setArpeggiatorEuclideanSeed(rounded);
               }}
               color={theme.colors.accent}
               backgroundColor={theme.colors.knobBackground}

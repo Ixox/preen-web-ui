@@ -20,13 +20,11 @@ import styled from 'styled-components';
 import { useCurrentPatch, usePatchStore } from '../stores/patchStore';
 import { useWorkspaceStore } from '../stores/workspaceStore';
 import { useMidiStore } from '../midi/usePreenFM3Midi';
-import { patchToNRPNMessages, downloadPatchFile } from '../midi/patchSerializer';
-import { sendNRPN, clearNRPNQueue, drainNRPNQueue } from '../midi/midiService';
+import { downloadPatchFile } from '../preenfm/flashPatch';
+import { getSynthClient } from '../synth/createSynthClient';
 import { useSynthStore } from '../stores/synthStore';
-import {
-  capabilityNrpnExclude,
-  sanitizeUnsupportedDestinations,
-} from '../midi/capabilities';
+import { capabilityNrpnExclude } from '../midi/nrpn/capabilities';
+import { sanitizeUnsupportedDestinations } from '../synth/capabilities';
 import { generateChildren, type BreedResult, type DNABlock, type MatrixRoleDominants } from '../utils/geneticAlgorithm';
 import type { Patch } from '../types/patch';
 
@@ -351,7 +349,6 @@ export function BreederEditor() {
   const { t } = useTranslation();
   const currentPatch  = useCurrentPatch();
   const { loadPatch } = usePatchStore();
-  const midiChannel   = useMidiStore(s => s.channel);
   const midiOutput    = useMidiStore(s => s.selectedOutput);
 
   const parentA    = useWorkspaceStore(s => s.breedParentA);
@@ -371,16 +368,13 @@ export function BreederEditor() {
   const sendPatch = useCallback(async (patch: Patch, idx: number) => {
     if (!midiOutput) return;
     const capabilities = useSynthStore.getState().capabilities;
-    const messages = patchToNRPNMessages(sanitizeUnsupportedDestinations(patch, capabilities), {
-      exclude: capabilityNrpnExclude(capabilities),
-    });
     setSendingIdx(idx);
     setActiveIdx(idx);
-    clearNRPNQueue();
-    for (const msg of messages) sendNRPN(msg, midiChannel);
-    await drainNRPNQueue();
+    await getSynthClient().pushPatch(sanitizeUnsupportedDestinations(patch, capabilities), {
+      exclude: capabilityNrpnExclude(capabilities),
+    });
     setSendingIdx(null);
-  }, [midiOutput, midiChannel]);
+  }, [midiOutput]);
 
   // ── Generate ──────────────────────────────────────────────────────────────
 

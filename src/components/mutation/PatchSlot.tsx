@@ -11,10 +11,9 @@
 import React, { useRef, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import styled from 'styled-components';
-import { loadPatchFile } from '../../midi/patchSerializer';
+import { loadPatchFile } from '../../preenfm/flashPatch';
 import { usePreenFM3Midi } from '../../midi/usePreenFM3Midi';
-import { requestPatchDump, onNRPNScoped } from '../../midi/midiService';
-import { PreenFM3Parser } from '../../midi/preenFM3Parser';
+import { getSynthClient } from '../../synth/createSynthClient';
 import type { Patch } from '../../types/patch';
 
 // ── Props ─────────────────────────────────────────────────────────────────────
@@ -158,82 +157,21 @@ export function PatchSlot({ label, patch, onChange }: PatchSlotProps) {
 
   // ── Pull from PreenFM3 ──
 
-  // Keep a ref to the unsubscribe function so we can clean up on unmount
-  const unsubRef = useRef<(() => void) | null>(null);
-
   const handlePull = useCallback(() => {
     if (!midi.selectedInput) {
       alert(t('mutation.noMidiInput', 'Aucune entrée MIDI sélectionnée'));
       return;
     }
 
-    // Clean up any previous listener for THIS slot
-    if (unsubRef.current) {
-      unsubRef.current();
-      unsubRef.current = null;
-    }
-
     setIsPulling(true);
-    const parser = new PreenFM3Parser();
-    parser.reset();
-
-    let timeout: number | null = null;
-    let securityTimeout: number | null = null;
-
-    const finish = () => {
-      setIsPulling(false);
-      if (timeout) clearTimeout(timeout);
-      if (securityTimeout) clearTimeout(securityTimeout);
-      // Remove only this slot's listener
-      if (unsubRef.current) {
-        unsubRef.current();
-        unsubRef.current = null;
-      }
-    };
-
-    const checkAndLoad = () => {
-      const stats = parser.getStats();
-      if (stats.count === 0) {
-        alert(t('mutation.pullFailed', 'Aucune donnée reçue du PreenFM3.'));
-        finish();
-        return;
-      }
-      try {
-        const p = parser.toPatch();
-        onChange(p);
-      } catch (err) {
+    getSynthClient()
+      .pullPatch()
+      .then((patch) => onChange(patch))
+      .catch((err) => {
         console.error(`[PatchSlot ${label}] Pull error:`, err);
         alert(`Erreur : ${err}`);
-      }
-      finish();
-    };
-
-    const listener = (nrpn: any, _channel: number) => {
-      parser.addNRPN(nrpn);
-      if (timeout) clearTimeout(timeout);
-      timeout = window.setTimeout(checkAndLoad, 500);
-    };
-
-    // Use scoped listener — returns an unsubscribe function
-    const unsub = onNRPNScoped(listener);
-    if (!unsub) {
-      alert(t('mutation.noMidiInput', 'Aucune entrée MIDI sélectionnée'));
-      setIsPulling(false);
-      return;
-    }
-    unsubRef.current = unsub;
-
-    requestPatchDump(0, midi.channel);
-
-    // Safety timeout 10s
-    securityTimeout = window.setTimeout(() => {
-      const stats = parser.getStats();
-      if (stats.count > 0) checkAndLoad();
-      else {
-        alert(t('mutation.pullTimeout', 'Timeout : pas de réponse du PreenFM3.'));
-        finish();
-      }
-    }, 10000);
+      })
+      .finally(() => setIsPulling(false));
   }, [midi, label, onChange, t]);
 
   // ── Render ──

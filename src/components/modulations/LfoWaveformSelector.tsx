@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { LfoType, LFO_TYPES } from '../../types/lfo';
 import { useThemeStore } from '../../theme/themeStore';
 import { StyledSelect } from '../StyledSelect';
-import { useLfoShapeMax } from '../../midi/useSynthCapabilities';
+import { useLfoShapeMax } from '../../synth/useSynthCapabilities';
 
 const SelectorContainer = styled.div`
   display: flex;

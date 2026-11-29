@@ -19,7 +19,7 @@ import {
   STEP_SEQ_MODE_TO_NRPN,
   nrpnToStepSeqMode,
   stepSeqModeToNrpn,
-} from '../midi/preenFmConstants';
+} from '../params';
 export {
   type StepSeqMidiClockMode,
   STEP_SEQ_MIDI_CLOCK_MODES,

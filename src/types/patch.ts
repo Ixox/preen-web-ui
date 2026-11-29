@@ -8,12 +8,12 @@ import {
   ARP_CLOCKS, ARP_DIRECTIONS, ARP_PATTERNS, ARP_DIVISIONS, ARP_DURATIONS, ARP_LATCH,
   ARP_STEP_MODES, ARP_FACTORY_PATTERN_MASKS, computeArpPresetMasks, getArpFactoryPatternData, createDefaultArpUserPattern,
   NoteCurveType,
-  NOTE_CURVE_NRPN_MAPPING, NOTE_CURVE_TYPE_TO_NRPN, NOTE_CURVE_TYPES_LIST,
+  NOTE_CURVE_INDEX_MAPPING, NOTE_CURVE_NRPN_MAPPING, NOTE_CURVE_TYPE_TO_NRPN, NOTE_CURVE_TYPES_LIST,
   TIMBRE_DYNAMICS_PROFILES, type TimbreDynamicsProfile,
   ENGINE_DECIMATION_MODES, type EngineDecimationMode,
   PLAY_MODES, type PlayMode,
   MFX_REVERB_PRESETS, type MfxReverbPreset,
-} from '../midi/preenFmConstants';
+} from '../params';
 export {
   type CurveType, ADSR_CURVE_TYPES, ENV_CURVE_NAMES,
   type Filter1Type, FILTER1_TYPE_LIST,
@@ -23,7 +23,7 @@ export {
   ARP_CLOCKS, ARP_DIRECTIONS, ARP_PATTERNS, ARP_DIVISIONS, ARP_DURATIONS, ARP_LATCH,
   ARP_STEP_MODES, ARP_FACTORY_PATTERN_MASKS, computeArpPresetMasks, getArpFactoryPatternData, createDefaultArpUserPattern,
   NoteCurveType,
-  NOTE_CURVE_NRPN_MAPPING, NOTE_CURVE_TYPE_TO_NRPN, NOTE_CURVE_TYPES_LIST,
+  NOTE_CURVE_INDEX_MAPPING, NOTE_CURVE_NRPN_MAPPING, NOTE_CURVE_TYPE_TO_NRPN, NOTE_CURVE_TYPES_LIST,
   TIMBRE_DYNAMICS_PROFILES, type TimbreDynamicsProfile,
   ENGINE_DECIMATION_MODES, type EngineDecimationMode,
   PLAY_MODES, type PlayMode,
@@ -143,7 +143,7 @@ export const NoteCurveUtils = {
    * ✅ RÉCEPTION: indices 0-6 avec MSB=0
    */
   fromNrpnIndex: (index: number): NoteCurveType => {
-    return NOTE_CURVE_NRPN_MAPPING[index] || NoteCurveType.Flat;
+    return NOTE_CURVE_INDEX_MAPPING[index] || NoteCurveType.Flat;
   },
 
   /**

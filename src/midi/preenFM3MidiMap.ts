@@ -14,7 +14,7 @@ export {
   NRPN_COMMANDS,
   MidiConfig,
   MatrixSource,
-} from './preenFmConstants';
+} from '../params/preenFmConstants';
 
 // ── Helper functions (pure math, no firmware data) ───────────────────────────
 

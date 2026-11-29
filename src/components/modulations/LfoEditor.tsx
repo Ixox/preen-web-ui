@@ -5,7 +5,7 @@ import KnobBase from '../knobs/KnobBase';
 import LfoWaveformSelector from './LfoWaveformSelector';
 import { type MidiClockMode, MIDI_CLOCK_MODES, MIDI_CLOCK_LABELS, lfoFrequencyToNrpn } from '../../types/lfo';
 import { useLfo, updateLfo } from '../../stores/patchStore';
-import { sendLfoParamNRPN } from '../../midi/midiService';
+import { getSynthClient } from '../../synth/createSynthClient';
 import { LFO_TYPES } from '../../types/lfo';
 import { useThemeStore } from '../../theme/themeStore';
 import { StyledSelect } from '../StyledSelect';
@@ -102,7 +102,7 @@ export const LfoEditor: React.FC = () => {
   // Helper: send correct NRPN for frequency or MIDI clock
   const sendLfoFrequencyOrClock = (freqOrMode: number | MidiClockMode) => {
     // If string, it's a MIDI clock mode
-    sendLfoParamNRPN(activeLfo, 'frequency', lfoFrequencyToNrpn(freqOrMode));
+    getSynthClient().setLfoParam(activeLfo, 'frequency', lfoFrequencyToNrpn(freqOrMode));
   };
 
   return (
@@ -130,8 +130,8 @@ export const LfoEditor: React.FC = () => {
           phase={typeof lfo.phase === 'number' ? lfo.phase : 0}
           onChange={(shape) => {
             updateLfo(activeLfo, { shape });
-            const shapeIndex = LFO_TYPES.indexOf(shape as any);
-            sendLfoParamNRPN(activeLfo, 'shape', shapeIndex >= 0 ? shapeIndex : 0);
+            const shapeIndex = LFO_TYPES.indexOf(shape as typeof LFO_TYPES[number]);
+            getSynthClient().setLfoParam(activeLfo, 'shape', shapeIndex >= 0 ? shapeIndex : 0);
           }}
         />
       </WaveformRow>
@@ -221,7 +221,7 @@ export const LfoEditor: React.FC = () => {
             defaultValue={0}
             onChange={(phase) => {
               updateLfo(activeLfo, { phase });
-              sendLfoParamNRPN(activeLfo, 'phase', phase);
+              getSynthClient().setLfoParam(activeLfo, 'phase', phase);
             }}
             color={theme.colors.knobPhase}
             backgroundColor={theme.colors.knobBackground}
@@ -243,7 +243,7 @@ export const LfoEditor: React.FC = () => {
             defaultValue={0}
             onChange={(bias) => {
               updateLfo(activeLfo, { bias });
-              sendLfoParamNRPN(activeLfo, 'bias', bias);
+              getSynthClient().setLfoParam(activeLfo, 'bias', bias);
             }}
             color={theme.colors.knobBias}
             backgroundColor={theme.colors.knobBackground}
@@ -266,7 +266,7 @@ export const LfoEditor: React.FC = () => {
             onChange={(value) => {
               const keysync = value < 0 ? 'Off' : Math.max(0, value);
               updateLfo(activeLfo, { keysync });
-              sendLfoParamNRPN(activeLfo, 'keysync', value);
+              getSynthClient().setLfoParam(activeLfo, 'keysync', value);
             }}
             color={theme.colors.knobFrequency}
             backgroundColor={theme.colors.knobBackground}

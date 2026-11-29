@@ -55,11 +55,14 @@
     }
   },
   "operator": {
-    "title": "Opérateur {{number}}",
+    "shape": "Forme",
+    "shapeLoading": "Chargement de la forme…",
+    "shapeId": "ID {{id}}",
+    "title": "Op {{number}}",
     "frequency": "Fréquence",
-    "fineTune": "Accord fin",
+    "fineTune": "Tune",
     "waveform": "Forme d'onde",
-    "keyboardTracking": "Suivi clavier",
+    "keyboardTracking": "Tracking",
     "adsr": "Enveloppe ADSR"
   },
   "waveformSelector": {
@@ -82,7 +85,7 @@
     }
   },
    "keyboardTrackingSelect": {
-    "label": "Suivi clavier"
+    "label": "Tracking"
   },
   "algorithm": {
     "title": "Algorithme",
@@ -279,6 +282,8 @@
     "close": "Fermer"
   },
   "nav": {
+    "preenfm3": "Preenfm3",
+    "user": "Global",
     "patch": "Patch",
     "modulations": "Modulations",
     "arp": "Arp",

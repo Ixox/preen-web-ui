@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useSynthStore } from '../synthStore';
-import { FULL_CAPABILITIES } from '../../midi/preenFmConstants';
+import { FULL_CAPABILITIES } from '../../params/preenFmConstants';
 
 describe('synthStore capabilities', () => {
   beforeEach(() => {

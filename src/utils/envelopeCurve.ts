@@ -10,7 +10,8 @@ export function generateCurvePoints(
   start: CurvePoint,
   end: CurvePoint,
   curveType: CurveType = 'linear',
-  numPoints = 20
+  numPoints = 20,
+  userTable?: number[] | null
 ): CurvePoint[] {
   const points: CurvePoint[] = [];
 
@@ -32,8 +33,14 @@ export function generateCurvePoints(
       case 'user2':
       case 'user3':
       case 'user4':
-        // Courbes utilisateur personnalisées
-        factor = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        if (userTable && userTable.length > 0) {
+          // Real user envelope table (0..1, 64 samples): sample by position.
+          const idx = Math.min(userTable.length - 1, Math.max(0, Math.round(t * (userTable.length - 1))));
+          factor = userTable[idx];
+        } else {
+          // Fallback approximation until the table is loaded.
+          factor = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        }
         break;
       default: // 'linear'
         factor = t;

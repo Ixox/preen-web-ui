@@ -53,9 +53,9 @@ const ModulationListTitle = styled.h4`
 
 const ModulationItem = styled.div`
   display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
   padding: 4px 8px;
   background: ${props => props.theme.colors.background};
   border-radius: 4px;
@@ -73,15 +73,17 @@ const ModulationItem = styled.div`
 
 const Label = styled.label`
   display: flex;
-  flex-direction: column;
-  gap: 1px;
-  flex: 1 1 auto;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  width: 100%;
   min-width: 0;
-  max-width: 50%;
   color: ${props => props.theme.colors.textSecondary};
   font-size: 0.8rem;
   line-height: 1.2;
-  padding-left:10px;
+  padding: 0 10px;
+  box-sizing: border-box;
 `;
 
 const LabelLine = styled.span`
@@ -230,6 +232,7 @@ export const ModulationIndexesEditor: React.FC<ModulationIndexesEditorProps> = (
               ) : (
                 <>
                   <LabelLine>{`IM${link.imIndex + 1}`}</LabelLine>
+                  <span>-</span>
                   <LabelLine>{`Op${link.sourceId} → Op${link.targetId}`}</LabelLine>
                 </>
               )}

@@ -4,17 +4,8 @@ import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import { debugLog } from '../utils/debug';
 import { WaveformType, getWaveformId } from '../types/waveform';
-import {
-  sendOperatorMix, sendOperatorPan, sendOperatorFrequency, sendOperatorDetune,
-  sendOperatorPhase, sendOperatorWarp, sendOperatorWaveform, sendOperatorKeyboardTracking,
-  sendOperatorADSR, sendModulationIM, sendModulationVelo, calculateIMIndex,
-  sendStepSequencerStep, sendStepSequencerBpm, sendStepSequencerGate, sendStepSequencerMode, sendStepSequencerLoopLength, sendAlgorithmChange,
-  sendGlobalVelocitySensitivity, sendPlayMode, sendPlayModeCC, sendGlideTime, sendNoteCurve,
-  sendPatchName, sendFilterType, sendFilterParam1, sendFilterParam2, sendFilterGain,
-  sendFilter2Type, sendFilter2Param1, sendFilter2Param2, sendFilter2Gain,
-  sendMixerVolume, sendMixerPan, sendTimbreDynamics, sendTimbreDryWet, sendEngineDecimation,
-  sendVoicePriority, sendMfxReturnLevel, sendMfxPreset
-} from '../midi/midiService';
+import { getSynthClient } from '../synth/createSynthClient';
+import { calculateIMIndex } from '../algo/imIndex';
 import { sanitizePatchName } from '../utils/patchNameUtils';
 
 
@@ -45,7 +36,7 @@ import {
 const DEFAULT_ALGO_ID = 1;
 
 // Fonction pour créer un patch par défaut
-const createDefaultPatch = (): Patch => ({
+export const createDefaultPatch = (): Patch => ({
   name: 'Init Patch',
   bank: 0,
   program: 0,
@@ -257,6 +248,9 @@ interface PatchStore extends EditorState {
   savePatch: (patch: Patch) => void;
   resetPatch: () => void;
   updatePatchName: (name: string) => void;
+
+  /** Set the patch name from the device dump without marking the patch modified. */
+  applyDevicePatchName: (name: string) => void;
   copyOperator: (id: number) => void;
   pasteOperator: (id: number) => void;
 
@@ -508,7 +502,7 @@ export const usePatchStore = create<PatchStore>()(
             if (Array.isArray(changes.steps) && changes.steps.length === 16) {
               for (let i = 0; i < 16; i++) {
                 if (!prev.steps || prev.steps[i] !== changes.steps[i]) {
-                  sendStepSequencerStep(seqIndex, i, changes.steps[i]);
+                  getSynthClient().setStepSequencerStep(seqIndex, i, changes.steps[i]);
                 }
               }
             }
@@ -518,23 +512,23 @@ export const usePatchStore = create<PatchStore>()(
             if (Array.isArray(changes.stepModes) && changes.stepModes.length === 16) {
               for (let i = 0; i < 16; i++) {
                 if (!prev.stepModes || prev.stepModes[i] !== changes.stepModes[i]) {
-                  sendStepSequencerMode(seqIndex, i, changes.stepModes[i]);
+                  getSynthClient().setStepSequencerMode(seqIndex, i, changes.stepModes[i]);
                 }
               }
             }
           }
           // MIDI : envoyer la longueur de boucle modifiée (uniquement si stepModes n'est pas déjà envoyé)
           if (!changes.stepModes && typeof changes.loopLength === 'number' && prev.loopLength !== changes.loopLength) {
-            sendStepSequencerLoopLength(seqIndex, changes.loopLength);
+            getSynthClient().setStepSequencerLoopLength(seqIndex, changes.loopLength);
           }
           // MIDI : envoyer le BPM modifié (mode sync inclus)
           if (typeof changes.bpm === 'number' && prev.bpm !== changes.bpm) {
             const midiClockMode = state.currentPatch.stepSequencers?.[seqIndex]?.midiClockMode;
-            sendStepSequencerBpm(seqIndex, changes.bpm, midiClockMode);
+            getSynthClient().setStepSequencerBpm(seqIndex, changes.bpm, midiClockMode);
           }
           // MIDI : envoyer le gate modifié
           if (typeof changes.gate === 'number' && prev.gate !== changes.gate) {
-            sendStepSequencerGate(seqIndex, changes.gate);
+            getSynthClient().setStepSequencerGate(seqIndex, changes.gate);
           }
         }
       }),
@@ -566,29 +560,29 @@ export const usePatchStore = create<PatchStore>()(
           try {
             if (filterIndex === 0) {
               if (changes.type !== undefined && changes.type !== oldFilter.type) {
-                sendFilterType(changes.type);
+                getSynthClient().setFilterType(1, changes.type);
               }
               if (changes.param1 !== undefined && changes.param1 !== oldFilter.param1) {
-                sendFilterParam1(changes.param1);
+                getSynthClient().setFilterParam1(1, changes.param1);
               }
               if (changes.param2 !== undefined && changes.param2 !== oldFilter.param2) {
-                sendFilterParam2(changes.param2);
+                getSynthClient().setFilterParam2(1, changes.param2);
               }
               if (changes.gain !== undefined && changes.gain !== oldFilter.gain) {
-                sendFilterGain(changes.gain);
+                getSynthClient().setFilterGain(1, changes.gain);
               }
             } else if (filterIndex === 1) {
               if (changes.type !== undefined && changes.type !== oldFilter.type) {
-                sendFilter2Type(changes.type);
+                getSynthClient().setFilterType(2, changes.type);
               }
               if (changes.param1 !== undefined && changes.param1 !== oldFilter.param1) {
-                sendFilter2Param1(changes.param1);
+                getSynthClient().setFilterParam1(2, changes.param1);
               }
               if (changes.param2 !== undefined && changes.param2 !== oldFilter.param2) {
-                sendFilter2Param2(changes.param2);
+                getSynthClient().setFilterParam2(2, changes.param2);
               }
               if (changes.gain !== undefined && changes.gain !== oldFilter.gain) {
-                sendFilter2Gain(changes.gain);
+                getSynthClient().setFilterGain(2, changes.gain);
               }
             }
           } catch (error) {
@@ -616,7 +610,7 @@ export const usePatchStore = create<PatchStore>()(
           // MIDI : envoyer les changements de Note Curve au PreenFM3 via NRPN
           const noteCurve = state.currentPatch.noteCurves[curveIndex];
           if (noteCurve) {
-            sendNoteCurve(curveIndex, noteCurve);
+            getSynthClient().setNoteCurve(curveIndex, noteCurve);
           }
         }
       }),
@@ -755,6 +749,11 @@ export const usePatchStore = create<PatchStore>()(
         state.clipboard = null;
       }),
 
+    applyDevicePatchName: (name: string) =>
+      set((state) => {
+        state.currentPatch.name = sanitizePatchName(name);
+      }),
+
     updatePatchName: (name: string) =>
       set((state) => {
         const safe = sanitizePatchName(name);
@@ -764,7 +763,7 @@ export const usePatchStore = create<PatchStore>()(
         
         // Send patch name to PreenFM3 via MIDI
         try {
-          sendPatchName(safe);
+          getSynthClient().setPatchName(safe);
           debugLog('✅ Patch name sent to PreenFM3:', safe);
         } catch (error) {
           console.warn('⚠️ Failed to send patch name to PreenFM3:', error);
@@ -786,7 +785,8 @@ export const usePatchStore = create<PatchStore>()(
 
         if (targetOsc && clipboardOsc) {
           // Copier tous les paramètres sauf l'ID
-          const { id: _, ...params } = clipboardOsc;
+          const params = { ...clipboardOsc } as Partial<typeof clipboardOsc>;
+          delete params.id;
           Object.assign(targetOsc, params);
           targetOsc.id = id; // Garder l'ID original
           state.isModified = true;
@@ -890,7 +890,7 @@ export const updateOperator = (operatorId: number, changes: Partial<Operator>, s
     if (isCarrier && carrierIndex < 6) {
       const encoderNumber = carrierIndex + 1; // 1-based for display
       debugLog(`📍 Carrier ${operatorId} is the ${encoderNumber}${encoderNumber===1?'st':encoderNumber===2?'nd':encoderNumber===3?'rd':'th'} carrier → Encoder Mix${encoderNumber}`);
-      sendOperatorMix(encoderNumber, changes.amplitude);
+      getSynthClient().setOperatorMix(encoderNumber, changes.amplitude);
     } else if (!isCarrier) {
       console.warn('⚠️ Modulator has no Mix control');
     }
@@ -904,7 +904,7 @@ export const updateOperator = (operatorId: number, changes: Partial<Operator>, s
     if (isCarrier && carrierIndex < 6) {
       const encoderNumber = carrierIndex + 1;
       debugLog(`📍 Carrier ${operatorId} is the ${encoderNumber}${encoderNumber===1?'st':encoderNumber===2?'nd':encoderNumber===3?'rd':'th'} carrier → Encoder Pan${encoderNumber}`);
-      sendOperatorPan(encoderNumber, changes.pan);
+      getSynthClient().setOperatorPan(encoderNumber, changes.pan);
     } else if (!isCarrier) {
       console.warn('⚠️ Modulator has no Pan control');
     }
@@ -913,38 +913,38 @@ export const updateOperator = (operatorId: number, changes: Partial<Operator>, s
   // Envoyer le MIDI si la fréquence change (sauf si on reçoit depuis MIDI)
   if (sendMidi && changes.frequency !== undefined) {
     debugLog('🎛️ Frequency change detected, calling sendOperatorFrequency...');
-    sendOperatorFrequency(operatorId, changes.frequency);
+    getSynthClient().setOperatorFrequency(operatorId, changes.frequency);
   }
   
   // Envoyer le MIDI si le detune change (sauf si on reçoit depuis MIDI)
   if (sendMidi && changes.detune !== undefined) {
     debugLog('🎛️ Detune change detected, calling sendOperatorDetune...');
-    sendOperatorDetune(operatorId, changes.detune);
+    getSynthClient().setOperatorDetune(operatorId, changes.detune);
   }
   
   // Envoyer le MIDI si la waveform change (sauf si on reçoit depuis MIDI)
   if (sendMidi && changes.waveform !== undefined) {
     debugLog('🎛️ Waveform change detected, calling sendOperatorWaveform...');
     const waveformId = getWaveformId(changes.waveform);
-    sendOperatorWaveform(operatorId, waveformId);
+    getSynthClient().setOperatorWaveform(operatorId, waveformId);
   }
   
   // Envoyer le MIDI si le keyboard tracking change (sauf si on reçoit depuis MIDI)
   if (sendMidi && changes.keyboardTracking !== undefined) {
     debugLog('🎛️ Keyboard tracking change detected, calling sendOperatorKeyboardTracking...');
-    sendOperatorKeyboardTracking(operatorId, changes.keyboardTracking);
+    getSynthClient().setOperatorKeyboardTracking(operatorId, changes.keyboardTracking);
   }
 
   // Envoyer le MIDI si la phase change (sauf si on reçoit depuis MIDI)
   if (sendMidi && changes.phase !== undefined) {
     debugLog('🎛️ Phase change detected, calling sendOperatorPhase...');
-    sendOperatorPhase(operatorId, changes.phase);
+    getSynthClient().setOperatorPhase(operatorId, changes.phase);
   }
 
   // Envoyer le MIDI si le warp change (sauf si on reçoit depuis MIDI)
   if (sendMidi && changes.warp !== undefined) {
     debugLog('🌀 Warp change detected, calling sendOperatorWarp...');
-    sendOperatorWarp(operatorId, changes.warp);
+    getSynthClient().setOperatorWarp(operatorId, changes.warp);
   }
   
   // Mettre à jour le store
@@ -954,7 +954,7 @@ export const updateOperator = (operatorId: number, changes: Partial<Operator>, s
 export const selectAlgorithm = (algorithm: Algorithm) => {
   usePatchStore.getState().selectAlgorithm(algorithm);
   // Envoyer le changement d'algorithme au preenfm via MIDI
-  sendAlgorithmChange(String(algorithm.id));
+  getSynthClient().setAlgorithm(String(algorithm.id));
 };
 
 export const useOperatorEnvelope = (operatorId: number) => usePatchStore(state => {
@@ -973,7 +973,7 @@ export const updateADSR = (operatorId: number, envelope: Partial<AdsrState>, sen
     const operator = usePatchStore.getState().currentPatch.operators.find(op => op.id === operatorId);
     if (operator && operator.adsr) {
       debugLog('📤 ADSR changed, sending to PreenFM3:', { operatorId, adsr: operator.adsr });
-      sendOperatorADSR(operatorId, operator.adsr);
+      getSynthClient().setOperatorADSR(operatorId, operator.adsr);
     }
   }
 };
@@ -1020,7 +1020,7 @@ export const updateModulationAmount = (sourceId: number, targetId: number, amoun
     
     if (imIndex >= 0 && imIndex < 6) {
       debugLog('📤 IM changed, sending to PreenFM3:', { sourceId, targetId, imIndex, isFeedback, amount });
-      sendModulationIM(imIndex, amount, isFeedback);
+      getSynthClient().setModulationIM(imIndex, amount, isFeedback);
     } else {
       console.warn('⚠️ Could not find IM index for modulation link:', { sourceId, targetId, imIndex });
     }
@@ -1039,7 +1039,7 @@ export const updateModulationVelo = (sourceId: number, targetId: number, velo: n
     
     if (imIndex >= 0 && imIndex < 6) {
       debugLog('📤 IM Velo changed, sending to PreenFM3:', { sourceId, targetId, imIndex, isFeedback, velo });
-      sendModulationVelo(imIndex, velo, isFeedback);
+      getSynthClient().setModulationVelo(imIndex, velo, isFeedback);
     } else {
       console.warn('⚠️ Could not find IM index for velo link:', { sourceId, targetId, imIndex });
     }
@@ -1053,40 +1053,40 @@ export const updateGlobal = (changes: Partial<Patch['global']>) => {
   usePatchStore.getState().updateGlobal(changes);
   // Envoyer les changements globaux au preenfm via MIDI
   if (changes.velocitySensitivity !== undefined) {
-    sendGlobalVelocitySensitivity(changes.velocitySensitivity);
+    getSynthClient().setGlobalVelocitySensitivity(changes.velocitySensitivity);
   }
   if (changes.polyphony !== undefined) {
-    sendPlayMode(changes.polyphony);
+    getSynthClient().setPlayMode(changes.polyphony);
   }
   if (changes.playMode !== undefined) {
-    sendPlayModeCC(changes.playMode);
+    getSynthClient().setPlayModeCC(changes.playMode);
   }
   if (changes.voicePriority !== undefined) {
-    sendVoicePriority(changes.voicePriority);
+    getSynthClient().setVoicePriority(changes.voicePriority);
   }
   if (changes.glideTime !== undefined) {
-    sendGlideTime(changes.glideTime);
+    getSynthClient().setGlideTime(changes.glideTime);
   }
   if (changes.volume !== undefined) {
-    sendMixerVolume(changes.volume);
+    getSynthClient().setMixerVolume(changes.volume);
   }
   if (changes.pan !== undefined) {
-    sendMixerPan(changes.pan);
+    getSynthClient().setMixerPan(changes.pan);
   }
   if (changes.dynamics !== undefined) {
-    sendTimbreDynamics(changes.dynamics);
+    getSynthClient().setTimbreDynamics(changes.dynamics);
   }
   if (changes.reverbDryWet !== undefined) {
-    sendTimbreDryWet(changes.reverbDryWet);
+    getSynthClient().setTimbreDryWet(changes.reverbDryWet);
   }
   if (changes.decimation !== undefined) {
-    sendEngineDecimation(changes.decimation);
+    getSynthClient().setEngineDecimation(changes.decimation);
   }
   if (changes.mfxReturn !== undefined) {
-    sendMfxReturnLevel(changes.mfxReturn);
+    getSynthClient().setMfxReturnLevel(changes.mfxReturn);
   }
   if (changes.mfxPreset !== undefined) {
-    sendMfxPreset(changes.mfxPreset);
+    getSynthClient().setMfxPreset(changes.mfxPreset);
   }
 };
 

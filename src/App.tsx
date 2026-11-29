@@ -7,21 +7,25 @@ import { ArpFilterEditor } from './screens/ArpFilterEditor';
 import { EffectsEditor } from './screens/EffectsEditor';
 import { PreenTools } from './screens/PreenTools';
 
-import { MidiMenu } from './components/MidiMenu';
-import { MidiCCTester } from './components/MidiCCTester';
+import { MidiMenu } from './midi/ui/MidiMenu';
+import { MidiCCTester } from './midi/ui/MidiCCTester';
 import { HamburgerMenu } from './components/HamburgerMenu';
 import { StarfieldCanvas } from './components/StarfieldCanvas';
 import { useThemeStore } from './theme/themeStore';
 import { GlobalStyles } from './theme/GlobalStyles';
 import { useMidiActions } from './midi/useMidiActions';
 import { useLiveMidiListener } from './midi/liveMidiListener';
-import { useCapabilityQuery } from './midi/useSynthCapabilities';
+import { useCapabilityQuery } from './synth/useSynthCapabilities';
 import { useUIStore } from './stores/uiStore';
 import { useSpectrogramBridge } from './stores/spectrogramBridge';
 import { useAuthStore } from './stores/authStore';
 import { CommunityScreen } from './screens/CommunityScreen';
+import { Preenfm3Console } from './screens/console';
+import { UserCurves } from './screens/UserCurves';
+import { USE_MIDI_DEVICE } from './config';
+import { useSerialPatchSync } from './serial/useSerialPatchSync';
 
-type AppScreen = 'patch' | 'modulations' | 'arp' | 'effects' | 'tools' | 'community';
+type AppScreen = 'preenfm3' | 'user' | 'patch' | 'modulations' | 'arp' | 'effects' | 'tools' | 'community';
 
 const AppContainer = styled.div<{ $starfield: boolean }>`
   background-color: ${props =>
@@ -227,13 +231,14 @@ const Main = styled.main<{ $maxWidth: number }>`
 `;
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<AppScreen>('patch');
+  const [currentScreen, setCurrentScreen] = useState<AppScreen>('preenfm3');
   const [showCCTester, setShowCCTester] = useState(false);
   const { t } = useTranslation();
   const { theme } = useThemeStore();
-  const { sendPatch, receivePatch, isReceiving, isSending, midi } = useMidiActions();
-  useLiveMidiListener(midi.selectedInput, midi.channel);
-  useCapabilityQuery(midi.selectedOutput, midi.channel);
+  const { sendPatch, receivePatch, isReceiving, isSending, midi } = useMidiActions(USE_MIDI_DEVICE);
+  useLiveMidiListener(midi.selectedInput, midi.channel, USE_MIDI_DEVICE);
+  useCapabilityQuery(midi.selectedOutput, midi.channel, USE_MIDI_DEVICE);
+  useSerialPatchSync();
   const { isListening: audioListening, requestedListening, setRequestedListening } = useSpectrogramBridge();
   const { restoreSession } = useAuthStore();
 
@@ -256,7 +261,7 @@ export default function App() {
   }, []);
 
   const { starfieldEnabled, contentWidth } = useUIStore();
-  const TAB_ORDER: AppScreen[] = ['patch', 'modulations', 'arp', 'tools'];
+  const TAB_ORDER: AppScreen[] = ['preenfm3', 'user', 'patch', 'modulations', 'arp', 'tools'];
   const PLUNGE_SCREENS: AppScreen[] = ['patch', 'modulations', 'arp'];
   const movementMode = PLUNGE_SCREENS.includes(currentScreen) ? 'plunge' : 'rotation';
 
@@ -275,6 +280,12 @@ export default function App() {
         <NavWrapper>
         <Nav $maxWidth={contentWidth}>
           <div className="nav-tabs">
+            <button onClick={() => setCurrentScreen('preenfm3')} className={currentScreen === 'preenfm3' ? 'active' : ''}>
+              {t('nav.preenfm3')}
+            </button>
+            <button onClick={() => setCurrentScreen('user')} className={currentScreen === 'user' ? 'active' : ''}>
+              {t('nav.user')}
+            </button>
             <button onClick={() => setCurrentScreen('patch')} className={currentScreen === 'patch' ? 'active' : ''}>
               {t('nav.patch')}
             </button>
@@ -293,9 +304,11 @@ export default function App() {
           </div>
           
           <div className="nav-right">
-            <TestButton onClick={() => setShowCCTester(prev => !prev)}>
-              🧪 Test CC
-            </TestButton>
+            {USE_MIDI_DEVICE && (
+              <TestButton onClick={() => setShowCCTester(prev => !prev)}>
+                🧪 Test CC
+              </TestButton>
+            )}
             <AudioToggleButton
               $active={audioListening}
               onClick={() => setRequestedListening(!requestedListening)}
@@ -304,31 +317,37 @@ export default function App() {
               <AudioStatusDot $active={audioListening} />
               IN
             </AudioToggleButton>
-            <MidiMenu />
-            <MidiQuickButtons>
-              <QuickMidiButton 
-                onClick={() => sendPatch()}
-                disabled={!midi.selectedOutput || isSending}
-                $isSending={isSending}
-                title={isSending ? t('midi.sending') : t('midi.pushTooltip')}
-              >
-                ▲
-              </QuickMidiButton>
-              <QuickMidiButton 
-                onClick={receivePatch}
-                disabled={!midi.selectedInput || isReceiving}
-                $isReceiving={isReceiving}
-                title={isReceiving ? t('midi.receiving') : t('midi.pullTooltip')}
-              >
-                ▼
-              </QuickMidiButton>
-            </MidiQuickButtons>
+            {USE_MIDI_DEVICE && (
+              <>
+                <MidiMenu />
+                <MidiQuickButtons>
+                  <QuickMidiButton
+                    onClick={() => sendPatch()}
+                    disabled={!midi.selectedOutput || isSending}
+                    $isSending={isSending}
+                    title={isSending ? t('midi.sending') : t('midi.pushTooltip')}
+                  >
+                    ▲
+                  </QuickMidiButton>
+                  <QuickMidiButton
+                    onClick={receivePatch}
+                    disabled={!midi.selectedInput || isReceiving}
+                    $isReceiving={isReceiving}
+                    title={isReceiving ? t('midi.receiving') : t('midi.pullTooltip')}
+                  >
+                    ▼
+                  </QuickMidiButton>
+                </MidiQuickButtons>
+              </>
+            )}
             <HamburgerMenu />
           </div>
         </Nav>
         </NavWrapper>
 
         <Main $maxWidth={contentWidth}>
+          {currentScreen === 'preenfm3' && <Preenfm3Console />}
+          {currentScreen === 'user' && <UserCurves />}
           {currentScreen === 'patch' && <PatchEditor />}
           {currentScreen === 'modulations' && <ModulationsEditor />}
           {currentScreen === 'arp' && <ArpFilterEditor />}

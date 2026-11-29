@@ -4,9 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { useCurrentPatch, usePatchStore } from '../../stores/patchStore';
 import { useThemeStore } from '../../theme/themeStore';
 import KnobBase from '../knobs/KnobBase';
-import { sendModulationMatrixParam } from '../../midi/midiService';
-import { MATRIX_SOURCE_NAMES } from '../../midi/preenFmConstants';
-import { useVisibleMatrixDestinations } from '../../midi/useSynthCapabilities';
+import { getSynthClient } from '../../synth/createSynthClient';
+import { MATRIX_SOURCE_NAMES } from '../../params';
+import { useVisibleMatrixDestinations } from '../../synth/useSynthCapabilities';
 
 const MatrixContainer = styled.div`
   background: ${props => props.theme.colors.panel};
@@ -94,22 +94,22 @@ export const MatrixEditor: React.FC = () => {
 
   const handleSourceChange = (rowIndex: number, source: string) => {
     updateModulationMatrixRow(rowIndex, { source });
-    sendModulationMatrixParam(rowIndex, 'source', source);
+    getSynthClient().setMatrixParam(rowIndex, 'source', source);
   };
 
   const handleDestination1Change = (rowIndex: number, destination1: string) => {
     updateModulationMatrixRow(rowIndex, { destination1 });
-    sendModulationMatrixParam(rowIndex, 'destination1', destination1);
+    getSynthClient().setMatrixParam(rowIndex, 'destination1', destination1);
   };
 
   const handleDestination2Change = (rowIndex: number, destination2: string) => {
     updateModulationMatrixRow(rowIndex, { destination2 });
-    sendModulationMatrixParam(rowIndex, 'destination2', destination2);
+    getSynthClient().setMatrixParam(rowIndex, 'destination2', destination2);
   };
 
   const handleAmountChange = (rowIndex: number, amount: number) => {
     updateModulationMatrixRow(rowIndex, { amount });
-    sendModulationMatrixParam(rowIndex, 'amount', amount);
+    getSynthClient().setMatrixParam(rowIndex, 'amount', amount);
   };
 
   return (

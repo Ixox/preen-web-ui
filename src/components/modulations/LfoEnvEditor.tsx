@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { sendLfoEnvelope, sendLfoEnvelope2, sendLfoEnvelopeCurve } from '../../midi/midiService';
+import { getSynthClient } from '../../synth/createSynthClient';
 import styled from 'styled-components';
 import KnobBase from '../knobs/KnobBase';
 import { useLfoEnvelope, updateLfoEnvelope } from '../../stores/patchStore';
@@ -9,8 +9,8 @@ import { ADSR_CURVE_TYPES, type CurveType } from '../../types/patch';
 import { EnvelopeVisualizer, type EnvelopeDataADSR, type EnvelopeDataSAR } from './EnvelopeVisualizer';
 import { useThemeStore } from '../../theme/themeStore';
 import { StyledSelect } from '../StyledSelect';
-import { CAPABILITY_BITS } from '../../midi/preenFmConstants';
-import { useSupportsFeature } from '../../midi/useSynthCapabilities';
+import { CAPABILITY_BITS } from '../../params';
+import { useSupportsFeature } from '../../synth/useSynthCapabilities';
 
 const EnvContainer = styled.div`
   background: ${props => props.theme.colors.panel};
@@ -177,7 +177,7 @@ export const LfoEnvEditor: React.FC = () => {
         },
       });
       // Send values to PreenFM in real time
-      sendLfoEnvelope(0, {
+      getSynthClient().setLfoEnvelope(0, {
         attack: env1Data.attack.time,
         decay: env1Data.decay.time,
         sustain: env1Data.decay.level,
@@ -202,7 +202,7 @@ export const LfoEnvEditor: React.FC = () => {
         },
       });
       // Send values to PreenFM in real time for Env2
-      sendLfoEnvelope2({
+      getSynthClient().setLfoEnvelope2({
         silence: env2Data.silence.time,
         attack: env2Data.attack.time,
         release: env2Data.release.time,
@@ -255,7 +255,7 @@ export const LfoEnvEditor: React.FC = () => {
                     adsr: { ...env.adsr, attack: { ...env.adsr.attack, time } }
                   });
                   if (activeEnv === 0) {
-                    sendLfoEnvelope(0, {
+                    getSynthClient().setLfoEnvelope(0, {
                       attack: time,
                       decay: env.adsr.decay.time,
                       sustain: env.adsr.decay.level / 100,
@@ -285,7 +285,7 @@ export const LfoEnvEditor: React.FC = () => {
                     adsr: { ...env.adsr, decay: { ...env.adsr.decay, time } }
                   });
                   if (activeEnv === 0) {
-                    sendLfoEnvelope(0, {
+                    getSynthClient().setLfoEnvelope(0, {
                       attack: env.adsr.attack.time,
                       decay: time,
                       sustain: env.adsr.decay.level / 100,
@@ -319,7 +319,7 @@ export const LfoEnvEditor: React.FC = () => {
                     }
                   });
                   if (activeEnv === 0) {
-                    sendLfoEnvelope(0, {
+                    getSynthClient().setLfoEnvelope(0, {
                       attack: env.adsr.attack.time,
                       decay: env.adsr.decay.time,
                       sustain: level / 100,
@@ -349,7 +349,7 @@ export const LfoEnvEditor: React.FC = () => {
                     adsr: { ...env.adsr, release: { ...env.adsr.release, time } }
                   });
                   if (activeEnv === 0) {
-                    sendLfoEnvelope(0, {
+                    getSynthClient().setLfoEnvelope(0, {
                       attack: env.adsr.attack.time,
                       decay: env.adsr.decay.time,
                       sustain: env.adsr.decay.level / 100,
@@ -381,7 +381,7 @@ export const LfoEnvEditor: React.FC = () => {
                 onChange={(silence) => {
                   updateLfoEnvelope(activeEnv, { silence });
                   if (activeEnv === 1) {
-                    sendLfoEnvelope2({
+                    getSynthClient().setLfoEnvelope2({
                       silence: env.silence,
                       attack: env.adsr.attack.time,
                       release: env.adsr.decay.time,
@@ -412,7 +412,7 @@ export const LfoEnvEditor: React.FC = () => {
                     adsr: { ...env.adsr, attack: { time, level: 100 } }
                   });
                   if (activeEnv === 1) {
-                    sendLfoEnvelope2({
+                    getSynthClient().setLfoEnvelope2({
                       silence: env.silence,
                       attack: time,
                       release: env.adsr.decay.time,
@@ -443,7 +443,7 @@ export const LfoEnvEditor: React.FC = () => {
                     adsr: { ...env.adsr, decay: { time, level: 0 } }
                   });
                   if (activeEnv === 1) {
-                    sendLfoEnvelope2({
+                    getSynthClient().setLfoEnvelope2({
                       silence: env.silence,
                       attack: env.adsr.attack.time,
                       release: time,
@@ -472,7 +472,7 @@ export const LfoEnvEditor: React.FC = () => {
             onChange={(e) => {
               const curve = e.target.value as CurveType;
               updateLfoEnvelope(activeEnv, { attackCurve: curve });
-              sendLfoEnvelopeCurve(activeEnv, 'attack', curve);
+              getSynthClient().setLfoEnvelopeCurve(activeEnv, 'attack', curve);
             }}
           >
             {ADSR_CURVE_TYPES.map((curve) => (
@@ -493,7 +493,7 @@ export const LfoEnvEditor: React.FC = () => {
             onChange={(e) => {
               const curve = e.target.value as CurveType;
               updateLfoEnvelope(activeEnv, { releaseCurve: curve });
-              sendLfoEnvelopeCurve(activeEnv, 'release', curve);
+              getSynthClient().setLfoEnvelopeCurve(activeEnv, 'release', curve);
             }}
           >
             {ADSR_CURVE_TYPES.map((curve) => (
@@ -516,7 +516,7 @@ export const LfoEnvEditor: React.FC = () => {
                 const newMode = e.target.value as LfoEnvLoopMode;
                 updateLfoEnvelope(activeEnv, { loopMode: newMode });
                 if (activeEnv === 1) {
-                  sendLfoEnvelope2({
+                  getSynthClient().setLfoEnvelope2({
                     silence: env.silence,
                     attack: env.adsr.attack.time,
                     release: env.adsr.decay.time,

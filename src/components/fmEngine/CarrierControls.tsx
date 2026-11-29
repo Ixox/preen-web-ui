@@ -12,8 +12,8 @@ import {
   VOICE_PRIORITIES,
   MFX_REVERB_PRESETS,
   CAPABILITY_BITS,
-} from '../../midi/preenFmConstants';
-import { useSupportsFeature } from '../../midi/useSynthCapabilities';
+} from '../../params';
+import { useSupportsFeature } from '../../synth/useSynthCapabilities';
 
 const CarrierContainer = styled.div`
   margin: auto;

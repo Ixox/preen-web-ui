@@ -2,11 +2,13 @@ import * as d3 from 'd3';
 import React, { useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { useOperatorEnvelope, updateADSR } from '../../../stores/patchStore';
+import { useUserTablesStore } from '../../../stores/userTablesStore';
 import { type AdsrState } from '../../../types/adsr';
 import { ADSR_CURVE_TYPES, type CurveType } from '../../../types/patch';
-import { sendOperatorEnvCurve, sendOperatorADSR } from '../../../midi/midiService';
+import { getSynthClient } from '../../../synth/createSynthClient';
 import { useThemeStore } from '../../../theme/themeStore';
 import { generateCurvePoints, type CurvePoint as Point } from '../../../utils/envelopeCurve';
+import { debugLog } from '../../../utils/debug';
 
 const AdsrContainer = styled.div`
   position: relative;
@@ -116,6 +118,10 @@ const AdsrControl: React.FC<AdsrControlProps> = ({ operatorId }) => {
 
   const svgRef = useRef<SVGSVGElement>(null);
   const [dragging, setDragging] = useState<string | null>(null);
+  // True while a d3.drag gesture is active. Rebuilding the SVG mid-drag detaches
+  // the dragged node, after which d3 reports page coordinates (event.x explodes)
+  // and the point flies off-screen. So never rebuild while dragging.
+  const draggingRef = useRef(false);
   const [dragInfo, setDragInfo] = useState<{ key: string; time: number; level: number } | null>(null);
   const [hoverInfo, setHoverInfo] = useState<{ key: string; time: number; level: number } | null>(null);
   const [selectedSegment, setSelectedSegment] = useState<null | 'attack' | 'decay' | 'sustain' | 'release'>(null);
@@ -136,6 +142,14 @@ const AdsrControl: React.FC<AdsrControlProps> = ({ operatorId }) => {
 
   // Stocke les positions actuelles avec leur contrainte
   const currentPoints = useRef<Point[]>([]);
+  // Signature of the last rendered state; used to skip redundant redraws (e.g.
+  // when the device echoes back a value we just sent while dragging).
+  const lastRenderRef = useRef<{
+    points: Point[];
+    curvesKey: string;
+    theme: typeof theme;
+    width: number;
+  } | null>(null);
   const dragOffset = useRef<{ x: number, y: number } | null>(null);
   const xScaleRef = useRef<d3.ScaleLinear<number, number> | null>(null);
   const yScaleRef = useRef<d3.ScaleLinear<number, number> | null>(null);
@@ -148,24 +162,30 @@ const AdsrControl: React.FC<AdsrControlProps> = ({ operatorId }) => {
     release: theme.colors.adsrRelease
   };
 
+  // User envelope tables (0..3) from the shared cache, for user1..user4 curves.
+  const envTables = useUserTablesStore((st) => st.env);
+  const requestEnv = useUserTablesStore((st) => st.requestEnv);
+  const userTableFor = (curve: CurveType | undefined): number[] | null => {
+    const m = /^user([1-4])$/.exec(curve ?? '');
+    if (!m) return null;
+    return envTables[Number(m[1]) - 1] ?? null;
+  };
+
+  // Lazy-load the env tables referenced by this envelope's curves.
+  useEffect(() => {
+    (['attack', 'decay', 'sustain', 'release'] as const).forEach((seg) => {
+      const m = /^user([1-4])$/.exec(envelope.curves?.[seg] ?? '');
+      if (m) requestEnv(Number(m[1]) - 1);
+    });
+  }, [envelope.curves, requestEnv]);
+
   // Génère les points pour chaque segment (pour interaction)
   const getSegmentPoints = (points: Point[]) => ([
-    generateCurvePoints(points[0], points[1], envelope.curves?.attack || 'linear'),
-    generateCurvePoints(points[1], points[2], envelope.curves?.decay || 'exponential'),
-    generateCurvePoints(points[2], points[3], envelope.curves?.sustain || 'linear'),
-    generateCurvePoints(points[3], points[4], envelope.curves?.release || 'exponential'),
+    generateCurvePoints(points[0], points[1], envelope.curves?.attack || 'linear', 20, userTableFor(envelope.curves?.attack)),
+    generateCurvePoints(points[1], points[2], envelope.curves?.decay || 'exponential', 20, userTableFor(envelope.curves?.decay)),
+    generateCurvePoints(points[2], points[3], envelope.curves?.sustain || 'linear', 20, userTableFor(envelope.curves?.sustain)),
+    generateCurvePoints(points[3], points[4], envelope.curves?.release || 'exponential', 20, userTableFor(envelope.curves?.release)),
   ]);
-
-  // Initialise et met à jour les points  
-  useEffect(() => {
-    currentPoints.current = [
-      { x: 0, y: 0 },
-      { x: envelope.attack.time, y: envelope.attack.level },
-      { x: envelope.decay.time, y: envelope.decay.level },
-      { x: envelope.sustain.time, y: envelope.sustain.level },
-      { x: envelope.release.time, y: envelope.release.level }
-    ];
-  }, [envelope]);
 
   // Ajuste la largeur du tracé à celle du conteneur (hauteur fixe)
   useEffect(() => {
@@ -183,6 +203,54 @@ const AdsrControl: React.FC<AdsrControlProps> = ({ operatorId }) => {
   // Gestion du rendu D3
   useEffect(() => {
     if (!svgRef.current) return;
+    // Never rebuild while a drag is in progress: it would remove the node the
+    // gesture is attached to and corrupt d3's coordinate mapping.
+    if (draggingRef.current) {
+      debugLog('🧱 ADSR rebuild skipped (dragging)');
+      return;
+    }
+
+    // Compute the target points from the envelope.
+    const nextPoints: Point[] = [
+      { x: 0, y: 0 },
+      { x: envelope.attack.time, y: envelope.attack.level },
+      { x: envelope.decay.time, y: envelope.decay.level },
+      { x: envelope.sustain.time, y: envelope.sustain.level },
+      { x: envelope.release.time, y: envelope.release.level },
+    ];
+
+    // Skip the rebuild when the incoming envelope already matches what is
+    // currently displayed. Rebuilding tears down the SVG nodes the active
+    // d3.drag gesture is bound to, which aborts an in-progress drag. The device
+    // echoes values back quantized (0.01 s / 1 %), so compare with a tolerance.
+    // During a drag, `currentPoints.current` holds the live (dragged) positions,
+    // so an echo of what we just sent compares equal and is skipped.
+    const curvesKey = [
+      envelope.curves?.attack,
+      envelope.curves?.decay,
+      envelope.curves?.sustain,
+      envelope.curves?.release,
+    ].join('|');
+    const prev = lastRenderRef.current;
+    const live = currentPoints.current;
+    const samePoints =
+      live.length === nextPoints.length &&
+      nextPoints.every(
+        (p, i) =>
+          Math.abs(p.x - live[i].x) <= 0.05 &&
+          Math.abs(p.y - live[i].y) <= 1.5,
+      );
+    if (
+      prev &&
+      samePoints &&
+      prev.curvesKey === curvesKey &&
+      prev.theme === theme &&
+      prev.width === width
+    ) {
+      return;
+    }
+    currentPoints.current = nextPoints;
+    lastRenderRef.current = { points: nextPoints.map((p) => ({ ...p })), curvesKey, theme, width };
 
     const svg = d3.select(svgRef.current);
     svg.selectAll('*').remove();
@@ -293,6 +361,8 @@ const AdsrControl: React.FC<AdsrControlProps> = ({ operatorId }) => {
 
       .on('start', function (event) {
         const key = d3.select(this).attr('data-key');
+        draggingRef.current = true;
+        debugLog(`🟢 ADSR drag start ${key}`);
         setDragging(key);
         setHoverInfo(null); // Cacher le tooltip hover pendant le drag
 
@@ -320,6 +390,11 @@ const AdsrControl: React.FC<AdsrControlProps> = ({ operatorId }) => {
 
         let newX = xScale.invert(event.x) - dragOffset.current.x;
         const newY = yScale.invert(event.y) - dragOffset.current.y;
+        // Keep the dragged point inside the visible X domain: the axis scale is
+        // fixed during a drag (no rebuild), so a point moved past maxTime would
+        // be drawn beyond the plot width (off-screen right).
+        newX = Math.max(0, Math.min(newX, maxTime));
+        debugLog(`🎯 ADSR drag ${key} event.x=${event.x.toFixed(1)} newX=${newX.toFixed(3)} maxTime=${maxTime.toFixed(3)}`);
 
         // Application des contraintes avec possibilité de pousser les points suivants
         // maxSegmentSize est fixé à 16 pour tous les segments
@@ -400,7 +475,7 @@ const AdsrControl: React.FC<AdsrControlProps> = ({ operatorId }) => {
         const now = performance.now();
         if (now - lastMidiSend >= 50) {
           lastMidiSend = now;
-          sendOperatorADSR(operatorId, {
+          getSynthClient().setOperatorADSR(operatorId, {
             attack: { time: currentPoints.current[1].x, level: currentPoints.current[1].y },
             decay: { time: currentPoints.current[2].x, level: currentPoints.current[2].y },
             sustain: { time: currentPoints.current[3].x, level: currentPoints.current[3].y },
@@ -410,6 +485,10 @@ const AdsrControl: React.FC<AdsrControlProps> = ({ operatorId }) => {
 
       })
       .on('end', function () {
+        draggingRef.current = false;
+        // Force the next render effect to rebuild (e.g. rescale the time axis
+        // if the release time changed) once the store update arrives.
+        lastRenderRef.current = null;
         setDragging(null);
         setDragInfo(null);
         dragOffset.current = null;
@@ -481,7 +560,13 @@ const AdsrControl: React.FC<AdsrControlProps> = ({ operatorId }) => {
         .on('dblclick', function(event) {
           event.preventDefault();
           const point = currentPoints.current[i + 1];
-          setPointEditor({ key: key as 'attack' | 'decay' | 'sustain' | 'release', time: String(point.x), level: String(point.y) });
+          // Round to the inputs' step precision (0.01 s / 1 %), otherwise the
+          // native `step` validation rejects values like 1.12321421.
+          setPointEditor({
+            key: key as 'attack' | 'decay' | 'sustain' | 'release',
+            time: point.x.toFixed(2),
+            level: String(Math.round(point.y)),
+          });
         })
         .call(dragHandler);
     });
@@ -509,7 +594,7 @@ const AdsrControl: React.FC<AdsrControlProps> = ({ operatorId }) => {
         release: selectedSegment === 'release' ? curve : prev.release,
       }
     });
-    sendOperatorEnvCurve(operatorId, selectedSegment, curve);
+    getSynthClient().setOperatorEnvCurve(operatorId, selectedSegment, curve);
     setSelectedSegment(null);
   };
 
@@ -521,6 +606,9 @@ const AdsrControl: React.FC<AdsrControlProps> = ({ operatorId }) => {
     let level = parseFloat(pointEditor.level);
     if (!Number.isFinite(time)) time = currentPoints.current[pointIndex].x;
     if (!Number.isFinite(level)) level = currentPoints.current[pointIndex].y;
+    // Snap to the 0.01 s / 1 % grid the device uses.
+    time = Math.round(time * 100) / 100;
+    level = Math.round(level);
     level = Math.max(0, Math.min(100, level));
 
     const [, a, d, s, r] = currentPoints.current;
@@ -633,6 +721,7 @@ const AdsrControl: React.FC<AdsrControlProps> = ({ operatorId }) => {
             }}
           >
             <form
+              noValidate
               onSubmit={(e) => {
                 e.preventDefault();
                 applyPointEditor();

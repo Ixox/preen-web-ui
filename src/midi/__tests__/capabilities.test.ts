@@ -1,21 +1,20 @@
 import { describe, it, expect } from 'vitest';
 import {
   DEFAULT_CAPABILITIES,
-  capabilityNrpnExclude,
   mergeCapabilities,
-  parseCapabilityNRPN,
-  sanitizeUnsupportedDestinations,
   supportedLfoTypes,
   supportsFeature,
   visibleMatrixDestNames,
-} from '../capabilities';
+} from '../../params/capabilities';
+import { capabilityNrpnExclude, parseCapabilityNRPN } from '../nrpn/capabilities';
+import { sanitizeUnsupportedDestinations } from '../../synth/capabilities';
 import {
   CAPABILITY_BITS,
   CAPABILITY_NRPNS,
   FULL_CAPABILITIES,
   LFO_TYPES,
   MATRIX_DEST_ORDER,
-} from '../preenFmConstants';
+} from '../../params/preenFmConstants';
 import type { Patch } from '../../types/patch';
 
 const CURRENT_FIRMWARE = { featureBits: 0, lfoShapeMax: 7, protocolVersion: 1 };

@@ -24,10 +24,23 @@ Ce dossier contient l'implémentation de la communication MIDI bidirectionnelle 
 
 ### Fichiers principaux
 
-- **`midiService.ts`** - Communication MIDI de bas niveau (envoi/réception de messages)
-- **`preenFM3Parser.ts`** - Parser NRPN pour convertir les messages hardware en objets Patch
-- **`usePreenFM3Midi.ts`** - Hook React pour intégrer MIDI dans les composants
-- **`preenFM3MidiMap.ts`** - Constantes MIDI (pour référence technique)
+Le MIDI est isolé derrière un client protocol-agnostique (`SynthClient`) afin de
+pouvoir être remplacé par un autre protocole. Voir
+[`doc/midi_separation.md`](../../doc/midi_separation.md).
+
+- **`MidiNrpnClient.ts`** - Implémentation `SynthClient` du protocole MIDI/NRPN
+- **`registerMidiSynthClient.ts`** - Enregistre le client au démarrage
+- **`transport/webMidi.ts`** - Transport WebMIDI : périphériques, file d'envoi,
+  écoute CC/NRPN/SysEx, forwarding
+- **`nrpn/encode.ts`** - Fonctions `send*` (commandes → NRPN)
+- **`nrpn/decode.ts`** - Décodeur CC 99/98/6/38 → message NRPN
+- **`nrpn/patchEncode.ts`** - `Patch` → messages NRPN (push)
+- **`nrpn/patchDecode.ts`** - Flux NRPN → `Patch` (pull)
+- **`nrpn/liveApply.ts`** - Application des éditions live reçues
+- **`nrpn/capabilities.ts`** - Négociation des capacités firmware
+- **`ui/`** - `MidiMenu`, `MidiCCTester`
+- **`usePreenFM3Midi.ts`** - Store Zustand de sélection des périphériques
+- **`preenFM3MidiMap.ts`** - Table de référence technique
 
 ## Utilisation
 
@@ -125,10 +138,18 @@ Pour les détails techniques du protocole MIDI (CC, NRPN, tables de mapping, imp
 ### Ajouter un nouveau paramètre MIDI
 
 1. **Trouver le CC ou NRPN** dans `preenFM3MidiMap.ts` ou la documentation firmware
-2. **Ajouter la fonction d'envoi** dans `midiService.ts`
-3. **Exposer via le hook** dans `usePreenFM3Midi.ts`
-4. **Parser la réception** dans `preenFM3Parser.ts` si nécessaire
-5. **Intégrer dans les composants UI**
+2. **Ajouter un `SynthCommand`** dans `src/synth/types.ts`
+3. **Implémenter l'encodage** dans `nrpn/encode.ts`
+4. **Dispatcher la commande** dans `MidiNrpnClient.sendCommand`
+5. **Exposer un setter sémantique** dans `src/synth/SynthClient.ts`
+6. **Parser la réception** dans `nrpn/patchDecode.ts` ou `nrpn/liveApply.ts`
+7. **Appeler le setter** depuis les composants / le store (jamais `send*` direct)
+
+### Remplacer le protocole
+
+Implémenter `ProtocolCodec` + `BaseSynthClient` (ou un `Transport` dédié), puis
+enregistrer le nouveau client via `registerSynthClient`. Aucune modification de
+l'UI ni des stores n'est nécessaire.
 
 ### Tester les messages MIDI
 

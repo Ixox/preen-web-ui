@@ -12,8 +12,6 @@ import {
   setMidiOutput,
   setMidiForwardInput,
   setMidiChannel,
-  sendAlgorithmChange,
-  sendIMChange,
   sendCC,
   sendNRPN,
   onControlChange,
@@ -22,8 +20,10 @@ import {
   getMidiStatus,
   logMidiStatus,
   onDevicesChanged,
-} from './midiService';
-import { isPreenFM3Device } from './midiDevices';
+  isPreenFM3Device,
+} from './transport/webMidi';
+import { sendAlgorithmChange, sendIMChange } from './nrpn/encode';
+import { USE_MIDI_DEVICE } from '../config';
 
 import type { NRPNMessage } from './preenFM3MidiMap';
 
@@ -221,11 +221,12 @@ let _midiInitStarted = false;
  * Hook to manage MIDI connection and communication with PreenFM3.
  * The underlying state lives in a Zustand store so every consumer sees the same values.
  */
-export function usePreenFM3Midi() {
+export function usePreenFM3Midi(enabled = USE_MIDI_DEVICE) {
   const state = useMidiStore();
 
   // Initialize MIDI once (first mount of any consumer)
   useEffect(() => {
+    if (!enabled) return;
     if (_midiInitStarted) return;
     _midiInitStarted = true;
 
@@ -368,7 +369,7 @@ export function usePreenFM3Midi() {
     };
 
     init();
-  }, []);
+  }, [enabled]);
 
   // Listen to CC changes from PreenFM3
   const listenToCC = useCallback((callback: (controller: number, value: number, channel: number) => void) => {

@@ -412,7 +412,7 @@ function KnobBase({
               <path
                 d={valueArcPath}
                 fill="none"
-                stroke={isHovered ? '#eee' : strokeColor}
+                stroke={isHovered ? '#ffd400' : '#b38f00'}
                 strokeWidth="2"
                 strokeLinecap="round"
               />

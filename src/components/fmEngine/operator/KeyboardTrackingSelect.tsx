@@ -8,9 +8,9 @@ interface KeyboardTrackingSelectProps {
 }
 
 const trackingModes = [
-  { value: 0, label: 'Fixed' },
   { value: 1, label: 'Keyboard' },
-  { value: 2, label: 'Finetune Hz' }
+  { value: 2, label: 'Keyboard Hertz' },
+  { value: 0, label: 'Fixed' }
 ];
 
 const ControlContainer = styled.div`
@@ -22,7 +22,6 @@ const ControlContainer = styled.div`
 const ControlLabel = styled.label`
   color: ${props => props.theme.colors.textMuted};
   font-size: 0.75rem;
-  text-transform: uppercase;
 `;
 
 export const KeyboardTrackingSelect: React.FC<KeyboardTrackingSelectProps> = ({ value, onChange }) => {

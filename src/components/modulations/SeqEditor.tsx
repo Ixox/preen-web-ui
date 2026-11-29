@@ -8,8 +8,8 @@ import { STEP_SEQ_STEP_MODES, STEP_SEQ_MIDI_CLOCK_MODES, STEP_SEQ_NOTE_SYNC_BPM 
 import { useThemeStore } from '../../theme/themeStore';
 import { ControlGroup, SyncBpmControls } from './SyncBpmControls';
 import { StepGridEditor, type StepModeVisualStyle } from './StepGridEditor';
-import { CAPABILITY_BITS } from '../../midi/preenFmConstants';
-import { useSupportsFeature } from '../../midi/useSynthCapabilities';
+import { CAPABILITY_BITS } from '../../params';
+import { useSupportsFeature } from '../../synth/useSynthCapabilities';
 
 const SeqContainer = styled.div`
   background: ${props => props.theme.colors.panel};

@@ -1,5 +1,5 @@
 // Waveform constants moved to preenFmConstants.ts — re-exported for backward compatibility
-import { type WaveformType, type WaveformItem, WAVEFORMS } from '../midi/preenFmConstants';
+import { type WaveformType, type WaveformItem, WAVEFORMS } from '../params';
 export { type WaveformType, type WaveformItem, WAVEFORMS };
 
 export function getWaveformId(waveform: WaveformType): number {
