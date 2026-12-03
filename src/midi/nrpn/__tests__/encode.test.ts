@@ -80,6 +80,7 @@ import {
   computeArpPresetMasks,
   getArpFactoryPatternData,
   arpStepValueToState,
+  computeArpStepUpdates,
 } from '../../../params/preenFmConstants';
 import { parseLfoShape, encodeLfoShape } from '../../../types/lfo';
 
@@ -705,10 +706,38 @@ describe('Modulation Matrix destinations (matrixTargetOrder & Note+)', () => {
       { paramMSB: 10, paramLSB: 31, valueMSB: 0, valueLSB: 5 },
     ]);
 
-    expect(arpStepValueToState(0, 'Norm')).toBe(1);
+    expect(arpStepValueToState(0, 'Norm')).toBe(0);
     expect(arpStepValueToState(75, 'Norm')).toBe(1);
     expect(arpStepValueToState(100, 'Norm')).toBe(2);
     expect(arpStepValueToState(100, 'Off')).toBe(0);
+  });
+
+  it('computeArpStepUpdates emits on raw value change (75 -> 1, 100 -> 2)', () => {
+    const modes = Array<'Norm'>(16).fill('Norm');
+
+    const fromOff = Array<number>(16).fill(0);
+    const to75 = [...fromOff];
+    to75[3] = 75;
+    expect(computeArpStepUpdates(fromOff, to75, modes)).toEqual([{ step: 3, state: 1 }]);
+
+    const to100 = [...fromOff];
+    to100[5] = 100;
+    expect(computeArpStepUpdates(fromOff, to100, modes)).toEqual([{ step: 5, state: 2 }]);
+
+    // 100 -> 75 must still emit (state 2 -> 1) even though both are "on-ish".
+    const from100 = [...fromOff];
+    from100[0] = 100;
+    const down75 = [...from100];
+    down75[0] = 75;
+    expect(computeArpStepUpdates(from100, down75, modes)).toEqual([{ step: 0, state: 1 }]);
+
+    // 75 -> 0 turns the step off.
+    const down0 = [...to75];
+    down0[3] = 0;
+    expect(computeArpStepUpdates(to75, down0, modes)).toEqual([{ step: 3, state: 0 }]);
+
+    // No change -> no updates.
+    expect(computeArpStepUpdates(to75, to75, modes)).toEqual([]);
   });
 
   it('computes Euclidean arp factory pattern masks (seed 0, 1, 8, 12, 15)', () => {

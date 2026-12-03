@@ -22,6 +22,8 @@ interface UserTablesState {
   requestOsc: (index: number) => void;
   /** Lazily dump envelope table `index` (0-based) if not cached/in flight. */
   requestEnv: (index: number) => void;
+  /** Dump every oscillator and envelope table (used on connect). */
+  requestAll: () => void;
   /** Store an oscillator table (used by the Global editor after edits). */
   setOsc: (index: number, samples: number[], name?: string | null) => void;
   /** Store an envelope table (used by the Global editor after edits). */
@@ -98,6 +100,16 @@ export const useUserTablesStore = create<UserTablesState>((set, get) => {
     requestEnv: (index) => {
       if (index < 0 || index >= ENV_USER_COUNT) return;
       void fetchTable('env', index);
+    },
+    requestAll: () => {
+      // Sequential: the console client handles one dump at a time, so firing
+      // them in parallel would race the busy flag and drop most requests.
+      // `fetchTable` swallows per-table errors, so one failure won't stop the
+      // remaining tables from loading.
+      void (async () => {
+        for (let i = 0; i < OSC_USER_COUNT; i++) await fetchTable('osc', i);
+        for (let i = 0; i < ENV_USER_COUNT; i++) await fetchTable('env', i);
+      })();
     },
     setOsc: (index, samples, name = null) =>
       set((s) => {

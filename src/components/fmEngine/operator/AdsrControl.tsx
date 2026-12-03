@@ -29,10 +29,10 @@ const AdsrHeader = styled.div`
   padding: 4px 6px 0;
 `;
 
-const StyledSvg = styled.svg`
+const StyledSvg = styled.svg<{ $height: number }>`
   display: block;
   width: 100%;
-  height: 160px;
+  height: ${props => props.$height}px;
   padding: 2px;
   user-select: none;
 `;
@@ -116,9 +116,10 @@ const EditorButton = styled.button<{ $primary?: boolean }>`
 
 interface AdsrControlProps {
   operatorId: number;
+  height?: number;
 }
 
-const AdsrControl: React.FC<AdsrControlProps> = ({ operatorId }) => {
+const AdsrControl: React.FC<AdsrControlProps> = ({ operatorId, height: svgHeight = 160 }) => {
 
   const envelope = useOperatorEnvelope(operatorId);
   const { theme } = useThemeStore();
@@ -137,7 +138,7 @@ const AdsrControl: React.FC<AdsrControlProps> = ({ operatorId }) => {
   const [pointEditor, setPointEditor] = useState<{ key: 'attack' | 'decay' | 'sustain' | 'release'; time: string; level: string } | null>(null);
   const maxSegmentSize = 16; // Limite fixe de 16 pour chaque segment
   const margin = { top: 6, right: 6, bottom: 16, left: 6 };
-  const height = 160 - margin.top - margin.bottom;
+  const height = svgHeight - margin.top - margin.bottom;
   const containerRef = useRef<HTMLDivElement>(null);
   const [plotWidth, setPlotWidth] = useState(254 - margin.left - margin.right);
   const width = plotWidth;
@@ -683,7 +684,7 @@ const AdsrControl: React.FC<AdsrControlProps> = ({ operatorId }) => {
   return (
     <AdsrContainer ref={containerRef}>
       <AdsrHeader>Envelope</AdsrHeader>
-      <StyledSvg ref={svgRef} />
+      <StyledSvg ref={svgRef} $height={svgHeight} />
       {/* Tooltip affiché au même endroit pour drag et hover */}
       {infoToShow && (
         <Tooltip style={{

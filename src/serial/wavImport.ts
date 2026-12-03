@@ -1,6 +1,30 @@
 export const OSC_LEN = 1024;
 export const ENV_LEN = 64;
 
+/** Max sample count for each built-in waveform target (41..46). */
+export const BUILTIN_WAVE_MAX: Record<number, number> = {
+  41: 2048,
+  42: 2048,
+  43: 2048,
+  44: 1024,
+  45: 1024,
+  46: 1024,
+};
+
+/** Display names for the built-in waveform targets. */
+export const BUILTIN_WAVE_NAMES: Record<number, string> = {
+  41: 'sin',
+  42: 'saw',
+  43: 'square',
+  44: 'sin²',
+  45: 'sin-zero',
+  46: 'sin-pos',
+};
+
+export function isBuiltinWaveTarget(target: number): boolean {
+  return target >= 41 && target <= 46;
+}
+
 /**
  * Resample a sample array to an exact length.
  * - longer source: average consecutive buckets (anti-aliased downmix)

@@ -8,6 +8,7 @@ import type { UserTableDump } from '../serial/preenfm3Parse';
 import {
   ENV_LEN,
   OSC_LEN,
+  BUILTIN_WAVE_NAMES,
   downmixToMono,
   normalize,
   resampleToLength,
@@ -34,6 +35,7 @@ interface UserCurveDef {
   label: string;
   target: number;
   kind: 'wave' | 'env';
+  group: 'osc' | 'env' | 'builtin';
 }
 
 const WAVE_COLOR = '#ffd400';
@@ -43,20 +45,29 @@ const curveColor = (kind: 'wave' | 'env') => (kind === 'wave' ? WAVE_COLOR : ENV
 
 const curveTitle = (curve: UserCurveDef) => {
   const n = curve.id.replace(/\D/g, '');
+  if (curve.group === 'builtin') {
+    return `Built-in waveform ${n} — ${curve.label}`;
+  }
   return curve.kind === 'wave' ? `Oscillator User ${n}` : `Envelope User ${n}`;
 };
 
 const CURVES: UserCurveDef[] = [
-  { id: 'osc1', label: 'Osc Usr 1', target: 21, kind: 'wave' },
-  { id: 'osc2', label: 'Osc Usr 2', target: 22, kind: 'wave' },
-  { id: 'osc3', label: 'Osc Usr 3', target: 23, kind: 'wave' },
-  { id: 'osc4', label: 'Osc Usr 4', target: 24, kind: 'wave' },
-  { id: 'osc5', label: 'Osc Usr 5', target: 25, kind: 'wave' },
-  { id: 'osc6', label: 'Osc Usr 6', target: 26, kind: 'wave' },
-  { id: 'env1', label: 'Env Usr 1', target: 31, kind: 'env' },
-  { id: 'env2', label: 'Env Usr 2', target: 32, kind: 'env' },
-  { id: 'env3', label: 'Env Usr 3', target: 33, kind: 'env' },
-  { id: 'env4', label: 'Env Usr 4', target: 34, kind: 'env' },
+  { id: 'osc1', label: 'Osc Usr 1', target: 21, kind: 'wave', group: 'osc' },
+  { id: 'osc2', label: 'Osc Usr 2', target: 22, kind: 'wave', group: 'osc' },
+  { id: 'osc3', label: 'Osc Usr 3', target: 23, kind: 'wave', group: 'osc' },
+  { id: 'osc4', label: 'Osc Usr 4', target: 24, kind: 'wave', group: 'osc' },
+  { id: 'osc5', label: 'Osc Usr 5', target: 25, kind: 'wave', group: 'osc' },
+  { id: 'osc6', label: 'Osc Usr 6', target: 26, kind: 'wave', group: 'osc' },
+  { id: 'env1', label: 'Env Usr 1', target: 31, kind: 'env', group: 'env' },
+  { id: 'env2', label: 'Env Usr 2', target: 32, kind: 'env', group: 'env' },
+  { id: 'env3', label: 'Env Usr 3', target: 33, kind: 'env', group: 'env' },
+  { id: 'env4', label: 'Env Usr 4', target: 34, kind: 'env', group: 'env' },
+  { id: 'builtin1', label: BUILTIN_WAVE_NAMES[41], target: 41, kind: 'wave', group: 'builtin' },
+  { id: 'builtin2', label: BUILTIN_WAVE_NAMES[42], target: 42, kind: 'wave', group: 'builtin' },
+  { id: 'builtin3', label: BUILTIN_WAVE_NAMES[43], target: 43, kind: 'wave', group: 'builtin' },
+  { id: 'builtin4', label: BUILTIN_WAVE_NAMES[44], target: 44, kind: 'wave', group: 'builtin' },
+  { id: 'builtin5', label: BUILTIN_WAVE_NAMES[45], target: 45, kind: 'wave', group: 'builtin' },
+  { id: 'builtin6', label: BUILTIN_WAVE_NAMES[46], target: 46, kind: 'wave', group: 'builtin' },
 ];
 
 const Container = styled.div`
@@ -77,6 +88,7 @@ const SubTabGroup = styled.div`
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  flex: 1;
 `;
 
 const SubTab = styled.button<{ $active: boolean }>`
@@ -146,6 +158,16 @@ const EnvWarning = styled.div`
   pointer-events: none;
 `;
 
+const BuiltinHint = styled.div`
+  font-size: 0.78rem;
+  color: ${(p) => p.theme.colors.textMuted};
+  background: rgba(240, 180, 41, 0.08);
+  border: 1px solid rgba(240, 180, 41, 0.35);
+  border-radius: 6px;
+  padding: 6px 10px;
+  margin-top: 8px;
+`;
+
 const Popup = styled.div<{ $ok: boolean }>`
   position: fixed;
   top: 50%;
@@ -211,15 +233,24 @@ const NameInput = styled.input`
     outline: none;
     border-color: ${(p) => p.theme.colors.borderHover};
   }
+
+  &:read-only {
+    opacity: 0.6;
+    cursor: default;
+  }
 `;
 
 const MenuWrap = styled.div`
   position: relative;
 `;
 
-const Menu = styled.div`
+const BuiltinMenuWrap = styled(MenuWrap)`
+  margin-left: auto;
+`;
+
+const Menu = styled.div<{ $down?: boolean }>`
   position: absolute;
-  bottom: calc(100% + 6px);
+  ${(p) => (p.$down ? 'top: calc(100% + 6px);' : 'bottom: calc(100% + 6px);')}
   left: 0;
   z-index: 10;
   min-width: 180px;
@@ -238,7 +269,7 @@ const Menu = styled.div`
     position: absolute;
     left: 0;
     right: 0;
-    top: 100%;
+    ${(p) => (p.$down ? 'bottom: 100%;' : 'top: 100%;')}
     height: 6px;
   }
 `;
@@ -265,6 +296,7 @@ const CurveScroll = styled.div`
 `;
 
 const SpectrumArea = styled.div<{ $width: number }>`
+  position: relative;
   width: ${(p) => p.$width}px;
   margin: 0 auto;
   background: ${(p) => p.theme.colors.background};
@@ -272,6 +304,32 @@ const SpectrumArea = styled.div<{ $width: number }>`
   border-radius: 6px;
   height: 140px;
   overflow: hidden;
+`;
+
+const SpecScaleButtons = styled.div`
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+`;
+
+const SpecScaleButton = styled.button<{ $active: boolean }>`
+  background: ${(p) => (p.$active ? p.theme.colors.navActive : p.theme.colors.button)};
+  color: ${(p) => (p.$active ? p.theme.colors.primary : p.theme.colors.text)};
+  border: 1px solid ${(p) => p.theme.colors.border};
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-size: 0.72rem;
+  font-weight: ${(p) => (p.$active ? 700 : 500)};
+  cursor: pointer;
+  opacity: 0.9;
+  transition: background 0.15s, color 0.15s;
+
+  &:hover {
+    background: ${(p) => (p.$active ? p.theme.colors.navActive : p.theme.colors.buttonHover)};
+  }
 `;
 
 const SpectrumSvg = styled.svg`
@@ -326,6 +384,9 @@ export function UserCurves() {
   const { t } = useTranslation();
   const { state, dumpUserTable, pushUserTable, persistUserTable } = usePreenfm3Serial();
   const [active, setActive] = useState<UserCurveDef>(CURVES[0]);
+  const [selectedOsc, setSelectedOsc] = useState(0);
+  const [selectedEnv, setSelectedEnv] = useState(0);
+  const [selectedBuiltin, setSelectedBuiltin] = useState(0);
   const [dump, setDump] = useState<UserTableDump | null>(null);
   const [edited, setEdited] = useState<number[] | null>(null);
   const [waveName, setWaveName] = useState('');
@@ -334,8 +395,11 @@ export function UserCurves() {
   const [pushing, setPushing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
-  const [openMenu, setOpenMenu] = useState<'smooth' | 'loop' | 'tilt' | null>(null);
+  const [openMenu, setOpenMenu] = useState<
+    'osc' | 'env' | 'builtin' | 'smooth' | 'loop' | 'tilt' | null
+  >(null);
   const menuWrapRef = useRef<HTMLDivElement | null>(null);
+  const topMenusRef = useRef<HTMLDivElement | null>(null);
   const messageTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const areaRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -346,10 +410,16 @@ export function UserCurves() {
   const historyRef = useRef<number[][]>([]);
   const [historyDepth, setHistoryDepth] = useState(0);
   const [height, setHeight] = useState(320);
+  const [specHarmonics, setSpecHarmonics] = useState<number>(512);
 
   const connected = state.connected;
 
-  const targetLen = active.kind === 'wave' ? OSC_LEN : ENV_LEN;
+  const isBuiltin = active.group === 'builtin';
+  const targetLen = isBuiltin
+    ? edited?.length ?? dump?.samples.length ?? OSC_LEN
+    : active.kind === 'wave'
+      ? OSC_LEN
+      : ENV_LEN;
   const plotW = active.kind === 'wave' ? OSC_PLOT_W : ENV_PLOT_W;
 
   const HISTORY_LIMIT = 10;
@@ -401,7 +471,13 @@ export function UserCurves() {
   useEffect(() => {
     if (!openMenu) return;
     const onPointerDown = (e: PointerEvent) => {
-      if (!menuWrapRef.current?.contains(e.target as Node)) setOpenMenu(null);
+      const target = e.target as Node;
+      if (
+        !menuWrapRef.current?.contains(target) &&
+        !topMenusRef.current?.contains(target)
+      ) {
+        setOpenMenu(null);
+      }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpenMenu(null);
@@ -434,7 +510,12 @@ export function UserCurves() {
         if (options?.undoable) pushHistory(edited);
         setDump(result);
         setWaveName((result.name ?? '').slice(0, 4));
-        setEdited(resampleToLength(result.samples, targetLen));
+        // Built-in waves keep the device-reported (power-of-two) size as-is.
+        setEdited(
+          isBuiltin
+            ? result.samples.slice()
+            : resampleToLength(result.samples, targetLen),
+        );
         showMessage('Pull successful', true);
       } catch (e) {
         setError((e as Error).message);
@@ -445,7 +526,7 @@ export function UserCurves() {
         setLoading(false);
       }
     },
-    [connected, active.target, targetLen, dumpUserTable, showMessage, pushHistory, edited],
+    [connected, active.target, isBuiltin, targetLen, dumpUserTable, showMessage, pushHistory, edited],
   );
 
   const push = useCallback(async () => {
@@ -461,9 +542,10 @@ export function UserCurves() {
       return;
     }
     const n = active.id.replace(/\D/g, '');
-    const name = (waveName.trim() || `${active.kind === 'wave' ? 'W' : 'E'}${n}`)
-      .slice(0, 4)
-      .padEnd(4, ' ');
+    const fallbackName = isBuiltin
+      ? active.label
+      : `${active.kind === 'wave' ? 'W' : 'E'}${n}`;
+    const name = (waveName.trim() || fallbackName).slice(0, 4).padEnd(4, ' ');
     setPushing(true);
     setError(null);
     try {
@@ -475,7 +557,7 @@ export function UserCurves() {
     } finally {
       setPushing(false);
     }
-  }, [connected, edited, dump, active, pushUserTable, showMessage, waveName]);
+  }, [connected, edited, dump, active, isBuiltin, pushUserTable, showMessage, waveName]);
 
   const saveOnSd = useCallback(async () => {
     if (!connected) {
@@ -598,16 +680,44 @@ export function UserCurves() {
   );
 
   // The table index within the shared user-tables store (osc 0..5, env 0..3).
+  // Built-in waveforms (41..46) are not part of that store, so index -1.
   const storeIndex =
-    active.kind === 'wave' ? active.target - 21 : active.target - 31;
+    active.group === 'osc'
+      ? active.target - 21
+      : active.group === 'env'
+        ? active.target - 31
+        : -1;
   const cachedTable = useUserTablesStore((st) =>
-    active.kind === 'wave' ? st.osc[storeIndex] : st.env[storeIndex],
+    active.group === 'osc'
+      ? st.osc[storeIndex]
+      : active.group === 'env'
+        ? st.env[storeIndex]
+        : null,
   );
   const cachedName = useUserTablesStore((st) =>
-    active.kind === 'wave' ? st.names.osc[storeIndex] : st.names.env[storeIndex],
+    active.group === 'osc'
+      ? st.names.osc[storeIndex]
+      : active.group === 'env'
+        ? st.names.env[storeIndex]
+        : null,
   );
   const setOscTable = useUserTablesStore((st) => st.setOsc);
   const setEnvTable = useUserTablesStore((st) => st.setEnv);
+  const oscNames = useUserTablesStore((st) => st.names.osc);
+  const envNames = useUserTablesStore((st) => st.names.env);
+
+  // Remember the last selection of each kind so each selector button keeps
+  // showing its own label while another kind is being edited.
+  useEffect(() => {
+    if (active.group === 'osc') setSelectedOsc(active.target - 21);
+    else if (active.group === 'env') setSelectedEnv(active.target - 31);
+    else setSelectedBuiltin(active.target - 41);
+  }, [active]);
+
+  const oscLabel = (index: number) => (oscNames[index] ?? '').trim() || '<empty>';
+  const envLabel = (index: number) => (envNames[index] ?? '').trim() || '<empty>';
+  const builtinCurves = CURVES.filter((curve) => curve.group === 'builtin');
+  const builtinLabel = (index: number) => builtinCurves[index]?.label ?? '';
 
   // On tab switch, seed from the shared cache when available; otherwise dump.
   // Switching tabs clears the undo history and the auto-load is not undoable.
@@ -628,10 +738,11 @@ export function UserCurves() {
 
   // Keep the shared cache in sync with local edits (drawing, transforms,
   // import, pull) so operator panels and the Global tab stay consistent.
+  // Built-in waveforms (targets 41..46) live outside the store.
   useEffect(() => {
-    if (!edited) return;
-    if (active.kind === 'wave') setOscTable(storeIndex, edited, waveName || null);
-    else setEnvTable(storeIndex, edited, waveName || null);
+    if (!edited || storeIndex < 0) return;
+    if (active.group === 'osc') setOscTable(storeIndex, edited, waveName || null);
+    else if (active.group === 'env') setEnvTable(storeIndex, edited, waveName || null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [edited, waveName, active.id]);
 
@@ -798,25 +909,29 @@ export function UserCurves() {
     if (active.kind !== 'wave' || samples.length === 0) return { points: '', bins: 0 };
     const db = magnitudeSpectrumDb(samples, SPECTRUM_FLOOR_DB);
     if (db.length === 0) return { points: '', bins: 0 };
+    // Rescale to the selected number of harmonics (clamped to available bins).
+    const shown = Math.min(specHarmonics, db.length);
     const points = db
+      .slice(0, shown)
       .map((v, i) => {
-        const x = padLeft + (i / (db.length - 1)) * plotW;
+        const x = padLeft + (i / Math.max(1, shown - 1)) * plotW;
         const y = specBottom - ((Math.max(SPECTRUM_FLOOR_DB, v) - SPECTRUM_FLOOR_DB) / -SPECTRUM_FLOOR_DB) * specH;
         return `${x.toFixed(1)},${y.toFixed(1)}`;
       })
       .join(' ');
-    return { points, bins: db.length };
-  }, [active.kind, samples, padLeft, plotW, specBottom, specH]);
+    return { points, bins: shown };
+  }, [active.kind, samples, specHarmonics, padLeft, plotW, specBottom, specH]);
 
   // Frequency axis ticks (harmonic index of the single-cycle table).
   const specTicks = useMemo(() => {
     if (spectrum.bins === 0) return [];
     const maxHarmonic = spectrum.bins - 1;
-    const step = 64;
+    // Adaptive step: aim for roughly 9 ticks across the visible range.
+    const step = Math.max(1, Math.round(spectrum.bins / 8));
     const out: { x: number; label: string }[] = [];
     for (let h = 0; h <= maxHarmonic; h += step) {
       out.push({
-        x: padLeft + (h / maxHarmonic) * plotW,
+        x: padLeft + (h / Math.max(1, maxHarmonic)) * plotW,
         label: h === 0 ? 'DC' : `${h}`,
       });
     }
@@ -826,27 +941,88 @@ export function UserCurves() {
   return (
     <Container>
       <SubTabs>
-        <SubTabGroup>
-          {CURVES.filter((curve) => curve.kind === 'wave').map((curve) => (
+        <SubTabGroup ref={topMenusRef}>
+          <MenuWrap onPointerLeave={() => setOpenMenu(null)}>
             <SubTab
-              key={curve.id}
-              $active={curve.id === active.id}
-              onClick={() => setActive(curve)}
+              type="button"
+              $active={active.group === 'osc'}
+              onClick={() => setOpenMenu(openMenu === 'osc' ? null : 'osc')}
             >
-              {curve.label}
+              {t('user.oscSelector', 'User Osc')}: {oscLabel(selectedOsc)}
             </SubTab>
-          ))}
-        </SubTabGroup>
-        <SubTabGroup>
-          {CURVES.filter((curve) => curve.kind === 'env').map((curve) => (
+            {openMenu === 'osc' && (
+              <Menu $down>
+                {CURVES.filter((curve) => curve.group === 'osc').map(
+                  (curve, i) => (
+                    <MenuItem
+                      type="button"
+                      key={curve.id}
+                      onClick={() => {
+                        setActive(curve);
+                        setOpenMenu(null);
+                      }}
+                    >
+                      {i + 1} - {oscLabel(i)}
+                    </MenuItem>
+                  ),
+                )}
+              </Menu>
+            )}
+          </MenuWrap>
+
+          <MenuWrap onPointerLeave={() => setOpenMenu(null)}>
             <SubTab
-              key={curve.id}
-              $active={curve.id === active.id}
-              onClick={() => setActive(curve)}
+              type="button"
+              $active={active.group === 'env'}
+              onClick={() => setOpenMenu(openMenu === 'env' ? null : 'env')}
             >
-              {curve.label}
+              {t('user.envSelector', 'User Env')}: {envLabel(selectedEnv)}
             </SubTab>
-          ))}
+            {openMenu === 'env' && (
+              <Menu $down>
+                {CURVES.filter((curve) => curve.group === 'env').map(
+                  (curve, i) => (
+                    <MenuItem
+                      type="button"
+                      key={curve.id}
+                      onClick={() => {
+                        setActive(curve);
+                        setOpenMenu(null);
+                      }}
+                    >
+                      {i + 1} - {envLabel(i)}
+                    </MenuItem>
+                  ),
+                )}
+              </Menu>
+            )}
+          </MenuWrap>
+
+          <BuiltinMenuWrap onPointerLeave={() => setOpenMenu(null)}>
+            <SubTab
+              type="button"
+              $active={active.group === 'builtin'}
+              onClick={() => setOpenMenu(openMenu === 'builtin' ? null : 'builtin')}
+            >
+              {t('user.builtinSelector', 'Builtin Osc')}: {builtinLabel(selectedBuiltin)}
+            </SubTab>
+            {openMenu === 'builtin' && (
+              <Menu $down>
+                {builtinCurves.map((curve, i) => (
+                  <MenuItem
+                    type="button"
+                    key={curve.id}
+                    onClick={() => {
+                      setActive(curve);
+                      setOpenMenu(null);
+                    }}
+                  >
+                    {i + 1} - {curve.label}
+                  </MenuItem>
+                ))}
+              </Menu>
+            )}
+          </BuiltinMenuWrap>
         </SubTabGroup>
       </SubTabs>
 
@@ -872,6 +1048,7 @@ export function UserCurves() {
               spellCheck={false}
               autoComplete="off"
               placeholder="NAME"
+              readOnly={isBuiltin}
               title={t('user.name', 'Table name (4 chars)')}
               onChange={(e) => setWaveName(e.target.value.slice(0, 4))}
             />
@@ -893,15 +1070,35 @@ export function UserCurves() {
                 e.target.value = '';
               }}
             />
-            <ActionButton
-              type="button"
-              onClick={() => void saveOnSd()}
-              disabled={loading || pushing || saving || !connected}
-            >
-              {t('user.saveSd', 'Save on SD card')}
-            </ActionButton>
+            {!isBuiltin && (
+              <ActionButton
+                type="button"
+                onClick={() => void saveOnSd()}
+                disabled={loading || pushing || saving || !connected}
+              >
+                {t('user.saveSd', 'Save on SD card')}
+              </ActionButton>
+            )}
           </ToolbarRight>
         </Toolbar>
+
+        {isBuiltin && (
+          <BuiltinHint>
+            {t(
+              'user.builtinHintLive',
+              'Built-in waveforms are live RAM only — pushes are lost on reboot.',
+            )}
+            {active.target === 41 && (
+              <>
+                {' '}
+                {t(
+                  'user.builtinHintShared',
+                  'Target 41 is shared with the LFO and FX (distortion, BP filter) — changing it affects those too.',
+                )}
+              </>
+            )}
+          </BuiltinHint>
+        )}
 
         <CurveScroll>
           <CurveArea ref={areaRef} $width={width}>
@@ -982,6 +1179,18 @@ export function UserCurves() {
         {active.kind === 'wave' && (
           <CurveScroll>
             <SpectrumArea $width={width}>
+              <SpecScaleButtons>
+                {[512, 128, 32].map((h) => (
+                  <SpecScaleButton
+                    key={h}
+                    type="button"
+                    $active={specHarmonics === h}
+                    onClick={() => setSpecHarmonics(h)}
+                  >
+                    {h}
+                  </SpecScaleButton>
+                ))}
+              </SpecScaleButtons>
               <SpectrumSvg viewBox={`0 0 ${width} ${SPECTRUM_H}`} preserveAspectRatio="none">
                 <line
                   x1={padLeft}

@@ -20,10 +20,20 @@ import {
   MATRIX_SOURCE_NAMES,
   MATRIX_DEST_NAMES,
   NOTE_CURVE_NRPN_MAPPING,
-  ARP_STEP_MODES,
+  ARP_CLOCKS,
+  ARP_DIRECTIONS,
+  ARP_PATTERNS,
+  ARP_DIVISIONS,
+  ARP_DURATIONS,
+  ARP_LATCH,
   ARP_USER_PATTERN_KEYS,
+  FILTER1_TYPE_LIST,
+  FILTER2_TYPE_LIST,
   nrpnToCurveType,
   nrpnToStepSeqSync,
+  nrpnToArpStepAction,
+  arpStepActionToNrpn,
+  createDefaultArpUserPattern,
 } from '../params/preenFmConstants';
 import type {
   ArpPatternData,
@@ -76,6 +86,28 @@ const ord = {
   stepSeqGate: (seq: number) => 203 + seq * 2 + 1,
   noteCurve: (curve: number, field: number) => 207 + curve * 3 + field,
   stepSeqStep: (seq: number, step: number) => 213 + seq * 16 + step,
+};
+
+// ── Common ordinals (firmware PFM3_COMMON_BASE = 1000) ───────────────────────
+const common = {
+  arpClock: 1000,
+  arpBpm: 1001,
+  arpDirection: 1002,
+  arpOctave: 1003,
+  arpPattern: 1004,
+  arpDivision: 1005,
+  arpDuration: 1006,
+  arpLatch: 1007,
+  arpUserLength: (p: number) => 1008 + p,
+  arpSeed: 1012,
+  /** Pattern step state (kind 0) or action (kind 1) ordinal. */
+  arpStep: (pattern: number, step: number, kind: 0 | 1) =>
+    1016 + pattern * 32 + step * 2 + kind,
+  fx1Type: 1144,
+  fx2Type: 1148,
+  /** FX field: 0=Type, 1=P1, 2=P2, 3=Gain. */
+  fx: (filter: 0 | 1, field: 0 | 1 | 2 | 3) =>
+    (filter === 0 ? 1144 : 1148) + field,
 };
 
 /** Map a UI keyboard-tracking value (0=Fixed,1=Keyboard,2=Kehz) to firmware FTyp. */
@@ -322,9 +354,61 @@ export class SerialSynthClient extends BaseSynthClient {
         push(ord.noteCurve(cmd.index, 1), cmd.curve.breakNote);
         push(ord.noteCurve(cmd.index, 2), noteCurveIndex(cmd.curve.after));
         break;
+      // ── Common params: arpeggiator (ordinals 1000..1143) ──────────────────
+      case 'arp.clock':
+        push(common.arpClock, (ARP_CLOCKS as readonly string[]).indexOf(cmd.source));
+        break;
+      case 'arp.bpm':
+        push(common.arpBpm, cmd.bpm);
+        break;
+      case 'arp.direction':
+        push(common.arpDirection, (ARP_DIRECTIONS as readonly string[]).indexOf(cmd.direction));
+        break;
+      case 'arp.octave':
+        push(common.arpOctave, cmd.octave);
+        break;
+      case 'arp.pattern':
+        push(common.arpPattern, (ARP_PATTERNS as readonly string[]).indexOf(cmd.pattern));
+        break;
+      case 'arp.division':
+        push(common.arpDivision, (ARP_DIVISIONS as readonly string[]).indexOf(cmd.division));
+        break;
+      case 'arp.duration':
+        push(common.arpDuration, (ARP_DURATIONS as readonly string[]).indexOf(cmd.duration));
+        break;
+      case 'arp.latch':
+        push(common.arpLatch, (ARP_LATCH as readonly string[]).indexOf(cmd.latch));
+        break;
+      case 'arp.euclideanSeed':
+        push(common.arpSeed, cmd.seed);
+        break;
+      case 'arp.userPatternLength':
+        push(common.arpUserLength(cmd.pattern), cmd.length);
+        break;
+      case 'arp.userStepState':
+        push(common.arpStep(cmd.pattern, cmd.step, 0), cmd.value);
+        break;
+      case 'arp.userStepAction':
+        push(common.arpStep(cmd.pattern, cmd.step, 1), arpStepActionToNrpn(cmd.mode as ArpStepMode));
+        break;
+      // ── Common params: FX1 / FX2 (ordinals 1144..1151) ────────────────────
+      case 'filter.set': {
+        const filterIdx = cmd.filter === 1 ? 0 : 1;
+        if (cmd.param === 'type') {
+          const list = cmd.filter === 1 ? FILTER1_TYPE_LIST : FILTER2_TYPE_LIST;
+          push(common.fx(filterIdx, 0), (list as readonly string[]).indexOf(String(cmd.value)));
+        } else if (cmd.param === 'param1') {
+          push(common.fx(filterIdx, 1), Number(cmd.value));
+        } else if (cmd.param === 'param2') {
+          push(common.fx(filterIdx, 2), Number(cmd.value));
+        } else {
+          push(common.fx(filterIdx, 3), Number(cmd.value));
+        }
+        break;
+      }
       default:
-        // Filters, arp, mixer, mfx, program change, step-seq writes and phase/warp
-        // are not addressable over the compact `s` command — accepted limitation.
+        // Mixer, mfx, program change, step-seq writes and phase/warp are not
+        // addressable over the compact `s` command — accepted limitation.
         break;
     }
     return out;
@@ -416,18 +500,17 @@ export class SerialSynthClient extends BaseSynthClient {
       return s === undefined ? undefined : stepToValue(ordinal, s);
     };
 
-    debugLog(
-      `📦 DUMP timbre=${result.timbre} records=${result.records.length} arpBytes=${result.arp?.length ?? 0}`,
-    );
-    // ADSR envelope times (not levels): EnvTime block, ordinals 56 + op*4 + seg.
-    const segNames = ['A', 'D', 'S', 'R'] as const;
-    for (let op = 0; op < 6; op++) {
-      for (let seg = 0; seg < 4; seg++) {
-        const o = ord.envTime(op, seg);
-        debugLog(
-          `📦 DUMP ENV${op + 1}${segNames[seg]} ord=${o} step=${steps.get(o)} value=${val(o)}`,
-        );
-      }
+    debugLog(`📦 DUMP timbre=${result.timbre} records=${result.records.length}`);
+    // Arp Usr1 pattern: ordinals 1016..1047 (16 steps × {state, action}).
+    for (let step = 0; step < 16; step++) {
+      const stateOrd = 1016 + step * 2;
+      const actionOrd = stateOrd + 1;
+      debugLog(
+        `📦 DUMP ARP S${step} ord=${stateOrd} step=${steps.get(stateOrd)} value=${val(stateOrd)}`,
+      );
+      debugLog(
+        `📦 DUMP ARP A${step} ord=${actionOrd} step=${steps.get(actionOrd)} value=${val(actionOrd)}`,
+      );
     }
 
     const patch = createDefaultPatch();
@@ -538,11 +621,11 @@ export class SerialSynthClient extends BaseSynthClient {
       };
     }) as Patch['noteCurves'];
 
-    // Arp user patterns from the dump's arp section.
-    const userPatterns = decodeArpPatterns(result.arp);
-    if (userPatterns) {
-      patch.arpeggiator = { ...patch.arpeggiator, userPatterns };
-    }
+    // Arpeggiator scalars + user patterns (common ordinals 1000..1143).
+    patch.arpeggiator = decodeArp(patch.arpeggiator, val);
+
+    // FX1 / FX2 (common ordinals 1144..1151) map onto the two filter slots.
+    patch.filters = [decodeFx(0, patch.filters[0], val), decodeFx(1, patch.filters[1], val)];
 
     patch.global = {
       ...patch.global,
@@ -709,41 +792,156 @@ function decodeLfoEnv2(base: LFOEnvelope | undefined, val: ValFn): LFOEnvelope {
   };
 }
 
+/** Pick `list[idx]`, falling back when the index is missing/out of range. */
+function enumAt<T>(list: readonly T[], idx: number | undefined, fallback: T): T {
+  if (idx === undefined) return fallback;
+  return list[idx] ?? fallback;
+}
+
 /**
- * Decode the 4 user arp records (16 bytes each) from the preset dump.
- * mask/accent are u16 LE per-step bitfields; stepModes packs 16 × 3 bits.
+ * Decode the arpeggiator from common ordinals 1000..1143:
+ * Arp1/Arp2 scalars, then 4 user patterns × 16 steps × {state, action}.
  */
-function decodeArpPatterns(
-  arp: Uint8Array | null,
-): Partial<Record<ArpUserPatternKey, ArpPatternData>> | undefined {
-  if (!arp || arp.length < 64) return undefined;
-  const view = new DataView(arp.buffer, arp.byteOffset, arp.byteLength);
-  const result: Partial<Record<ArpUserPatternKey, ArpPatternData>> = {};
-  ARP_USER_PATTERN_KEYS.forEach((key, idx) => {
-    const off = idx * 16;
-    const mask = view.getUint16(off, true);
-    const accent = view.getUint16(off + 2, true);
-    const length = arp[off + 10] || 16;
+function decodeArp(prev: Patch['arpeggiator'], val: ValFn): Patch['arpeggiator'] {
+  const int = (o: number): number | undefined => {
+    const v = val(o);
+    return v === undefined ? undefined : Math.round(v);
+  };
+
+  const userPatterns: Partial<Record<ArpUserPatternKey, ArpPatternData>> = {};
+  ARP_USER_PATTERN_KEYS.forEach((key, p) => {
+    const length = int(common.arpUserLength(p));
     const steps: number[] = [];
     const modes: ArpStepMode[] = [];
     for (let s = 0; s < 16; s++) {
-      const bit = 1 << s;
-      if (accent & bit) steps.push(100);
-      else if (mask & bit) steps.push(75);
-      else steps.push(0);
-      // 3-bit step mode, LSB-first across the 6 bytes at off+4..off+9.
-      const bitPos = s * 3;
-      const byteIdx = off + 4 + (bitPos >> 3);
-      const bitOff = bitPos & 7;
-      let raw = (arp[byteIdx] ?? 0) >> bitOff;
-      if (bitOff > 5 && byteIdx + 1 < arp.length) {
-        raw |= (arp[byteIdx + 1] ?? 0) << (8 - bitOff);
-      }
-      modes.push(ARP_STEP_MODES[raw & 0x7] ?? 'Norm');
+      const state = int(common.arpStep(p, s, 0)) ?? 0;
+      steps.push(state >= 2 ? 100 : state === 1 ? 75 : 0);
+      modes.push(nrpnToArpStepAction(int(common.arpStep(p, s, 1)) ?? 0));
     }
-    result[key] = { steps, modes, length: Math.max(1, Math.min(16, length)) };
+    userPatterns[key] = {
+      steps,
+      modes,
+      length: Math.max(1, Math.min(16, length ?? 16)),
+    };
   });
-  return result;
+
+  return {
+    ...prev,
+    clockSource: enumAt(ARP_CLOCKS, int(common.arpClock), prev.clockSource),
+    clock: val(common.arpBpm) ?? prev.clock,
+    direction: enumAt(ARP_DIRECTIONS, int(common.arpDirection), prev.direction),
+    octave: val(common.arpOctave) ?? prev.octave,
+    pattern: enumAt(ARP_PATTERNS, int(common.arpPattern), prev.pattern),
+    division: enumAt(ARP_DIVISIONS, int(common.arpDivision), prev.division),
+    duration: enumAt(ARP_DURATIONS, int(common.arpDuration), prev.duration),
+    latch: enumAt(ARP_LATCH, int(common.arpLatch), prev.latch),
+    euclideanSeed: val(common.arpSeed) ?? prev.euclideanSeed,
+    userPatterns,
+  };
+}
+
+/**
+ * Decode one FX row (FX1 ordinals 1144..1147, FX2 1148..1151) into a filter.
+ * The firmware stores the raw type index, matching FILTER1/2_TYPE_LIST order.
+ */
+function decodeFx(
+  filter: 0 | 1,
+  prev: Patch['filters'][number],
+  val: ValFn,
+): Patch['filters'][number] {
+  const typeIdx = val(common.fx(filter, 0));
+  const typeList = filter === 0 ? FILTER1_TYPE_LIST : FILTER2_TYPE_LIST;
+  const type =
+    typeIdx === undefined
+      ? prev.type
+      : ((typeList[Math.round(typeIdx)] ?? prev.type) as Patch['filters'][number]['type']);
+  return {
+    type,
+    param1: val(common.fx(filter, 1)) ?? prev.param1,
+    param2: val(common.fx(filter, 2)) ?? prev.param2,
+    gain: val(common.fx(filter, 3)) ?? prev.gain,
+  };
+}
+
+/** Apply a common-ordinal change (arpeggiator, FX1/FX2) to a live patch. */
+function applyCommonToPatch(patch: Patch, ordinal: number, value: number): void {
+  const int = Math.round(value);
+  const arp = patch.arpeggiator;
+
+  switch (ordinal) {
+    case common.arpClock:
+      arp.clockSource = ARP_CLOCKS[int] ?? arp.clockSource;
+      return;
+    case common.arpBpm:
+      arp.clock = value;
+      return;
+    case common.arpDirection:
+      arp.direction = ARP_DIRECTIONS[int] ?? arp.direction;
+      return;
+    case common.arpOctave:
+      arp.octave = value;
+      return;
+    case common.arpPattern:
+      arp.pattern = ARP_PATTERNS[int] ?? arp.pattern;
+      return;
+    case common.arpDivision:
+      arp.division = ARP_DIVISIONS[int] ?? arp.division;
+      return;
+    case common.arpDuration:
+      arp.duration = ARP_DURATIONS[int] ?? arp.duration;
+      return;
+    case common.arpLatch:
+      arp.latch = ARP_LATCH[int] ?? arp.latch;
+      return;
+    case common.arpSeed:
+      arp.euclideanSeed = int;
+      return;
+  }
+
+  // User pattern lengths (1008..1011).
+  for (let p = 0; p < 4; p++) {
+    if (ordinal === common.arpUserLength(p)) {
+      const key = ARP_USER_PATTERN_KEYS[p];
+      const base = arp.userPatterns?.[key] ?? createDefaultArpUserPattern();
+      arp.userPatterns = {
+        ...arp.userPatterns,
+        [key]: { ...base, length: Math.max(1, Math.min(16, int)) },
+      };
+      return;
+    }
+  }
+
+  // User pattern steps (1016..1143): pattern * 32 + step * 2 + kind.
+  if (ordinal >= 1016 && ordinal < 1144) {
+    const rel = ordinal - 1016;
+    const p = Math.floor(rel / 32);
+    const rem = rel % 32;
+    const s = Math.floor(rem / 2);
+    const kind = rem % 2; // 0 = state, 1 = action
+    const key = ARP_USER_PATTERN_KEYS[p];
+    const base = arp.userPatterns?.[key] ?? createDefaultArpUserPattern();
+    const steps = [...base.steps];
+    const modes = [...base.modes];
+    if (kind === 0) steps[s] = int >= 2 ? 100 : int === 1 ? 75 : 0;
+    else modes[s] = nrpnToArpStepAction(int);
+    arp.userPatterns = { ...arp.userPatterns, [key]: { ...base, steps, modes } };
+    return;
+  }
+
+  // FX1 (1144..1147) / FX2 (1148..1151): Type, P1, P2, Gain.
+  if (ordinal >= 1144 && ordinal <= 1151) {
+    const filter = (ordinal < 1148 ? 0 : 1) as 0 | 1;
+    const field = ((ordinal - 1144) % 4) as 0 | 1 | 2 | 3;
+    const prev = patch.filters[filter];
+    const typeList = filter === 0 ? FILTER1_TYPE_LIST : FILTER2_TYPE_LIST;
+    const next = { ...prev };
+    if (field === 0) {
+      next.type = (typeList[int] ?? prev.type) as Patch['filters'][number]['type'];
+    } else if (field === 1) next.param1 = value;
+    else if (field === 2) next.param2 = value;
+    else next.gain = value;
+    patch.filters[filter] = next;
+  }
 }
 
 /**
@@ -751,6 +949,11 @@ function decodeArpPatterns(
  * device encoder move updates the editor.
  */
 export function applyOrdinalToPatch(patch: Patch, ordinal: number, value: number): void {
+  // Common ordinals (>= 1000): arpeggiator + FX1/FX2.
+  if (ordinal >= common.arpClock) {
+    applyCommonToPatch(patch, ordinal, value);
+    return;
+  }
   const desc = PFM3_PARAMS[ordinal];
   if (!desc) return;
   // IM 1..6 (index 5 = feedback) and their velocity sensitivity.

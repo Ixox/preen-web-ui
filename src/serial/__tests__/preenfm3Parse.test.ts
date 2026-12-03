@@ -130,7 +130,7 @@ describe('parseEventLine', () => {
 
 describe('parsePresetHeader', () => {
   it('parses D <timbre> <count> preset', () => {
-    expect(parsePresetHeader('D 1 245 preset')).toEqual({ timbre: 1, count: 245 });
+    expect(parsePresetHeader('D 1 409 preset')).toEqual({ timbre: 1, count: 409 });
   });
   it('rejects other dump kinds', () => {
     expect(parsePresetHeader('D 21 1024 wave')).toBeNull();
@@ -138,11 +138,12 @@ describe('parsePresetHeader', () => {
 });
 
 describe('parsePresetRecords', () => {
-  it('parses ordinal + little-endian u16 step', () => {
-    const body = new Uint8Array([8, 0xa4, 0x01, 10, 0x10, 0x00]);
+  it('parses u16 ordinal + u16 LE step (4-byte v6 records)', () => {
+    // ordinal 8 (0x0008), step 420 (0x01a4); ordinal 1000 (0x03e8), step 16.
+    const body = new Uint8Array([8, 0x00, 0xa4, 0x01, 0xe8, 0x03, 0x10, 0x00]);
     expect(parsePresetRecords(body, 2)).toEqual([
       { ordinal: 8, step: 420 },
-      { ordinal: 10, step: 16 },
+      { ordinal: 1000, step: 16 },
     ]);
   });
 });

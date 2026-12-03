@@ -115,6 +115,20 @@ describe('Preenfm3Serial.dumpUserTable', () => {
     await client.disconnect();
   });
 
+  it('queues concurrent dumps instead of rejecting on busy', async () => {
+    installSerial(new DumpPort());
+    const client = new Preenfm3Serial();
+    await client.connect(true);
+    await tick();
+    const [wave, env] = await Promise.all([
+      client.dumpUserTable(21),
+      client.dumpUserTable(31),
+    ]);
+    expect(wave.name).toBe('EQ');
+    expect(env.name).toBe('ENV');
+    await client.disconnect();
+  });
+
   it('rejects with the ERR line', async () => {
     installSerial(new DumpPort());
     const client = new Preenfm3Serial();

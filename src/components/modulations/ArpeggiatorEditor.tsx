@@ -16,7 +16,7 @@ import { StyledSelect } from '../StyledSelect';
 import { ControlGroup, ControlLabel, SyncBpmControls } from './SyncBpmControls';
 import { StepGridEditor, type StepModeVisualStyle } from './StepGridEditor';
 import { getSynthClient } from '../../synth/createSynthClient';
-import { arpStepValueToState } from '../../params';
+import { arpStepValueToState, computeArpStepUpdates } from '../../params';
 import { CAPABILITY_BITS } from '../../params';
 import { useSupportsFeature } from '../../synth/useSynthCapabilities';
 
@@ -166,13 +166,9 @@ export const ArpeggiatorEditor: React.FC = () => {
         [key]: { ...patternData, steps },
       },
     });
-    for (let s = 0; s < 16; s++) {
-      const mode = patternData.modes[s] ?? 'Norm';
-      const prevState = arpStepValueToState(patternData.steps[s] ?? 0, mode);
-      const nextState = arpStepValueToState(steps[s] ?? 0, mode);
-      if (prevState !== nextState) {
-        getSynthClient().setArpeggiatorUserStepState(userPatternIndex, s, nextState);
-      }
+    const updates = computeArpStepUpdates(patternData.steps, steps, patternData.modes);
+    for (const { step, state } of updates) {
+      getSynthClient().setArpeggiatorUserStepState(userPatternIndex, step, state);
     }
   };
 
@@ -182,12 +178,18 @@ export const ArpeggiatorEditor: React.FC = () => {
     const prevMode = patternData.modes[stepIndex] ?? 'Norm';
     const modes = [...patternData.modes];
     modes[stepIndex] = mode;
+    const steps = [...patternData.steps];
 
     if (mode === 'Off') {
       getSynthClient().setArpeggiatorUserStepState(userPatternIndex, stepIndex, 0);
     } else {
       if (prevMode === 'Off') {
-        const state = arpStepValueToState(patternData.steps[stepIndex] ?? 75, mode);
+        // Turning a step on: a zero/off bar must become an "On" step, so use
+        // the default On value when the stored value is still 0.
+        const stored = steps[stepIndex] ?? 0;
+        const baseValue = stored > 0 ? stored : 75;
+        steps[stepIndex] = baseValue;
+        const state = arpStepValueToState(baseValue, mode);
         getSynthClient().setArpeggiatorUserStepState(userPatternIndex, stepIndex, state);
       }
       getSynthClient().setArpeggiatorUserStepAction(userPatternIndex, stepIndex, mode);
@@ -196,7 +198,7 @@ export const ArpeggiatorEditor: React.FC = () => {
     updateArpeggiator({
       userPatterns: {
         ...arp.userPatterns,
-        [key]: { ...patternData, modes },
+        [key]: { ...patternData, modes, steps },
       },
     });
   };

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { usePreenfm3Serial } from '../../serial/usePreenfm3Serial';
 import type { LogEntry } from '../../serial/Preenfm3Serial';
@@ -28,10 +28,11 @@ const Presets = styled.div`
 `;
 
 const PresetCard = styled.button<{ $active: boolean }>`
+  position: relative;
   background: ${(p) => p.theme.colors.panel};
   border: 1px solid ${(p) => (p.$active ? p.theme.colors.primary : p.theme.colors.border)};
   border-radius: 8px;
-  padding: 10px 12px;
+  padding: 10px 16px 10px 12px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -41,6 +42,7 @@ const PresetCard = styled.button<{ $active: boolean }>`
   cursor: pointer;
   color: inherit;
   font: inherit;
+  overflow: hidden;
   transition: border-color 0.15s, background 0.15s;
 
   &:hover {
@@ -48,6 +50,34 @@ const PresetCard = styled.button<{ $active: boolean }>`
   }
 
   ${(p) => p.$active && `box-shadow: 0 0 0 1px ${p.theme.colors.primary} inset;`}
+`;
+
+const MeterTrack = styled.div`
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  right: 5px;
+  width: 10px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  pointer-events: none;
+`;
+
+const MeterFill = styled.div<{ $pct: number }>`
+  width: 100%;
+  height: ${(p) => p.$pct}%;
+  border-radius: 3px;
+  background: linear-gradient(
+    to top,
+    #3ad16b 0%,
+    #3ad16b 55%,
+    #f0c64a 78%,
+    #ff5a5a 100%
+  );
+  transition: height 0.12s linear;
 `;
 
 const PresetNum = styled.span`
@@ -294,6 +324,46 @@ function FragmentRow({ k, v }: { k: string; v: string }) {
   );
 }
 
+// Memoized so the 4 Hz meter poll (which re-renders the parent) does not
+// re-diff the log/status/stats subtrees unless their data actually changes.
+const ConsoleLog = memo(function ConsoleLog({ log }: { log: LogEntry[] }) {
+  const logRef = useRef<HTMLPreElement | null>(null);
+  useEffect(() => {
+    const el = logRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [log]);
+  return (
+    <LogBox ref={logRef}>
+      {log.map((entry, i) => (
+        <LogLine key={i} $level={entry.level}>
+          {entry.text}
+        </LogLine>
+      ))}
+    </LogBox>
+  );
+});
+
+const StatusStats = memo(function StatusStats({
+  status,
+  stats,
+}: {
+  status: KV[];
+  stats: KV[];
+}) {
+  return (
+    <StatusCols>
+      <div>
+        <PanelTitle>Status</PanelTitle>
+        <KVList lines={status} />
+      </div>
+      <div>
+        <PanelTitle>Stats</PanelTitle>
+        <KVList lines={stats} />
+      </div>
+    </StatusCols>
+  );
+});
+
 export function Preenfm3Console() {
   const selectedTimbre = useSynthStore((s) => s.selectedTimbre);
   const setSelectedTimbre = useSynthStore((s) => s.setSelectedTimbre);
@@ -309,11 +379,11 @@ export function Preenfm3Console() {
     loadPresets,
     takeScreenshot,
     clearLog,
+    pollMeters,
   } = usePreenfm3Serial();
 
   const [cmd, setCmd] = useState('');
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const logRef = useRef<HTMLPreElement | null>(null);
 
   const {
     connected,
@@ -326,7 +396,57 @@ export function Preenfm3Console() {
     stats,
     presets,
     screenshot,
+    meters,
   } = state;
+
+  // Poll `dump 13` every 250 ms while this page is mounted and connected.
+  // Self-scheduled so a slow reply never piles up requests.
+  useEffect(() => {
+    if (!connected) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const loop = async () => {
+      if (cancelled) return;
+      await pollMeters();
+      if (!cancelled) timer = setTimeout(loop, 250);
+    };
+    void loop();
+    return () => {
+      cancelled = true;
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [connected, pollMeters]);
+
+  // Pull one screenshot when a connection is established, using the page's
+  // existing screenshot feature. Waits for the connect-time command chain to
+  // finish (busy=false) before firing, and only fires on the edge to connected.
+  const prevConnectedRef = useRef(false);
+  useEffect(() => {
+    if (!connected) {
+      prevConnectedRef.current = false;
+      return;
+    }
+    if (prevConnectedRef.current) return;
+    prevConnectedRef.current = true;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const attempt = (tries: number) => {
+      if (cancelled) return;
+      if (busy && tries > 0) {
+        timer = setTimeout(() => attempt(tries - 1), 250);
+        return;
+      }
+      void takeScreenshot(true);
+    };
+    attempt(40);
+    return () => {
+      cancelled = true;
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [connected, busy, takeScreenshot]);
+
+  const dbByNum = new Map<number, number>();
+  for (const m of meters) dbByNum.set(m.num, m.db);
 
   // Draw screenshot into canvas
   useEffect(() => {
@@ -339,12 +459,6 @@ export function Preenfm3Console() {
     ctx.putImageData(image, 0, 0);
   }, [screenshot]);
 
-  // Auto-scroll log
-  useEffect(() => {
-    const el = logRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [log]);
-
   const disabled = !connected || busy;
 
   const submit = () => {
@@ -356,7 +470,8 @@ export function Preenfm3Console() {
       void takeScreenshot(true);
     } else if (lower === 'ps' || lower === 'shot' || lower === 'p') {
       void takeScreenshot(false);
-    } else if (lower === 'dump' || lower.startsWith('dump ') || lower === 'd' || lower.startsWith('d ')) {
+    } else if (lower === 'dump 10' || lower === 'd 10') {
+      // Preset-name list has a dedicated parsed view.
       void loadPresets(value);
     } else {
       void runTextCommand(value, false);
@@ -386,19 +501,31 @@ export function Preenfm3Console() {
   return (
     <Page>
       <Presets>
-        {displayPresets.map((preset) => (
-          <PresetCard
-            key={preset.num}
-            $active={Number(preset.num) === selectedTimbre}
-            onClick={() => setSelectedTimbre(Number(preset.num))}
-          >
-            <PresetNum>{preset.num}</PresetNum>
-            {preset.name || preset.field ? (
-              <PresetName>{preset.name || preset.field}</PresetName>
-            ) : null}
-            {preset.field ? <PresetField>{preset.field}</PresetField> : null}
-          </PresetCard>
-        ))}
+        {displayPresets.map((preset) => {
+          const num = Number(preset.num);
+          // No reading for this instrument means -60 dB (empty).
+          const db = dbByNum.get(num) ?? -60;
+          // No connection → empty meter (track/border only).
+          const pct = connected
+            ? Math.max(0, Math.min(100, ((db + 60) / 60) * 100))
+            : 0;
+          return (
+            <PresetCard
+              key={preset.num}
+              $active={num === selectedTimbre}
+              onClick={() => setSelectedTimbre(num)}
+            >
+              <PresetNum>{preset.num}</PresetNum>
+              {preset.name || preset.field ? (
+                <PresetName>{preset.name || preset.field}</PresetName>
+              ) : null}
+              {preset.field ? <PresetField>{preset.field}</PresetField> : null}
+              <MeterTrack>
+                <MeterFill $pct={pct} />
+              </MeterTrack>
+            </PresetCard>
+          );
+        })}
       </Presets>
 
       <Bar className="Preenfm3Console__Bar">
@@ -475,24 +602,9 @@ export function Preenfm3Console() {
           </CmdRow>
 
           <PanelTitle>Log</PanelTitle>
-          <LogBox ref={logRef}>
-            {log.map((entry, i) => (
-              <LogLine key={i} $level={entry.level}>
-                {entry.text}
-              </LogLine>
-            ))}
-          </LogBox>
+          <ConsoleLog log={log} />
 
-          <StatusCols>
-            <div>
-              <PanelTitle>Status</PanelTitle>
-              <KVList lines={status} />
-            </div>
-            <div>
-              <PanelTitle>Stats</PanelTitle>
-              <KVList lines={stats} />
-            </div>
-          </StatusCols>
+          <StatusStats status={status} stats={stats} />
         </Panel>
 
         <Panel>

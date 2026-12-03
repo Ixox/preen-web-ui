@@ -3,6 +3,7 @@ import { getSynthClient } from '../synth/createSynthClient';
 import { getPreenfm3Serial } from './Preenfm3Serial';
 import { useSynthStore } from '../stores/synthStore';
 import { usePatchStore } from '../stores/patchStore';
+import { useUserTablesStore } from '../stores/userTablesStore';
 import type { SerialSynthClient } from './SerialSynthClient';
 
 /**
@@ -81,4 +82,11 @@ export function useSerialPatchSync(): void {
       cancelled = true;
     };
   }, [connected, selectedTimbre]);
+
+  // Prewarm the user osc/env tables (names + samples) once on connect so the
+  // Global page's selectors can list names without extra latency.
+  useEffect(() => {
+    if (!connected) return;
+    useUserTablesStore.getState().requestAll();
+  }, [connected]);
 }

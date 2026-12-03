@@ -618,6 +618,7 @@ export const ARP_USER_STEP_ACTIONS: readonly Exclude<ArpStepMode, 'Off'>[] = ['N
 
 export function arpStepValueToState(value: number, mode: ArpStepMode): 0 | 1 | 2 {
   if (mode === 'Off') return 0;
+  if (value <= 0) return 0; // empty bar = Off (matches arpStepStateToValue)
   if (value >= 85) return 2; // Accent
   return 1; // On
 }
@@ -626,6 +627,28 @@ export function arpStepStateToValue(state: number): number {
   if (state <= 0) return 0;
   if (state >= 2) return 100;
   return 75;
+}
+
+/**
+ * Compare old vs new arp user-pattern step values and return the state that
+ * must be sent for every step whose raw value changed. Comparing raw values
+ * (not derived states) guarantees a send whenever the bar actually moves.
+ */
+export function computeArpStepUpdates(
+  oldSteps: readonly number[],
+  newSteps: readonly number[],
+  modes: readonly ArpStepMode[],
+): { step: number; state: 0 | 1 | 2 }[] {
+  const updates: { step: number; state: 0 | 1 | 2 }[] = [];
+  const count = Math.max(oldSteps.length, newSteps.length, 16);
+  for (let s = 0; s < count; s++) {
+    const oldValue = oldSteps[s] ?? 0;
+    const newValue = newSteps[s] ?? 0;
+    if (oldValue === newValue) continue;
+    const mode = modes[s] ?? 'Norm';
+    updates.push({ step: s, state: arpStepValueToState(newValue, mode) });
+  }
+  return updates;
 }
 
 export function nrpnToArpStepAction(val: number | undefined): Exclude<ArpStepMode, 'Off'> {

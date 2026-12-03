@@ -63,4 +63,37 @@ describe('userTablesStore', () => {
     await vi.waitFor(() => expect(useUserTablesStore.getState().loading).toHaveLength(0));
     expect(useUserTablesStore.getState().osc[1]).toBeNull();
   });
+
+  it('requestAll loads every osc and env table sequentially', async () => {
+    let inFlight = 0;
+    let maxInFlight = 0;
+    dumpUserTable.mockImplementation(async (target: number) => {
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await Promise.resolve();
+      inFlight -= 1;
+      const isEnv = target >= 31;
+      return {
+        target,
+        kind: isEnv ? 'env' : 'wave',
+        name: `T${target}`,
+        samples: oscSamples(isEnv ? 64 : 1024, 0.1),
+      };
+    });
+
+    useUserTablesStore.getState().requestAll();
+    await vi.waitFor(() => {
+      const st = useUserTablesStore.getState();
+      expect(st.osc.every((v) => v !== null)).toBe(true);
+      expect(st.env.every((v) => v !== null)).toBe(true);
+    });
+
+    expect(dumpUserTable).toHaveBeenCalledTimes(10);
+    expect(dumpUserTable.mock.calls.map((c) => c[0])).toEqual([
+      21, 22, 23, 24, 25, 26, 31, 32, 33, 34,
+    ]);
+    expect(maxInFlight).toBe(1);
+    expect(useUserTablesStore.getState().names.osc[0]).toBe('T21');
+    expect(useUserTablesStore.getState().names.env[3]).toBe('T34');
+  });
 });

@@ -7,14 +7,13 @@ import { DEFAULT_ALGORITHMS } from '../../types/patch';
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
-function makeBody(records: { ordinal: number; step: number }[], arp = 0): Uint8Array {
-  const body = new Uint8Array(records.length * 3);
+function makeBody(records: { ordinal: number; step: number }[]): Uint8Array {
+  const body = new Uint8Array(records.length * 4);
   const view = new DataView(body.buffer);
   records.forEach((r, i) => {
-    body[i * 3] = r.ordinal;
-    view.setUint16(i * 3 + 1, r.step, true);
+    view.setUint16(i * 4, r.ordinal, true);
+    view.setUint16(i * 4 + 2, r.step, true);
   });
-  void arp;
   return body;
 }
 
@@ -24,11 +23,9 @@ class ClientPort {
   written: string[] = [];
   private ctrl!: ReadableStreamDefaultController<Uint8Array>;
   private records: { ordinal: number; step: number }[];
-  private arp: Uint8Array | null;
 
-  constructor(records: { ordinal: number; step: number }[] = [], arp: Uint8Array | null = null) {
+  constructor(records: { ordinal: number; step: number }[] = []) {
     this.records = records;
-    this.arp = arp;
     this.readable = new ReadableStream<Uint8Array>({
       start: (c) => {
         this.ctrl = c;
@@ -50,16 +47,10 @@ class ClientPort {
     else if (cmd === 'dump 10') this.pushText('D 10 1 text\nT 1 PFM3 Foo\nOK\n');
     else if (cmd.startsWith('s ')) this.pushText('OK\n');
     else if (cmd.startsWith('dump ')) {
-      // Preset dump
+      // Preset dump (v6: 4-byte records, no arp section)
       this.pushText(`D 1 ${this.records.length} preset\n`);
       this.ctrl.enqueue(makeBody(this.records));
-      if (this.arp) {
-        this.pushText('A 4\n');
-        this.ctrl.enqueue(this.arp);
-        this.pushText('OK\n');
-      } else {
-        this.pushText('A 0\nOK\n');
-      }
+      this.pushText('OK\n');
     }
   }
 
@@ -168,14 +159,14 @@ describe('SerialSynthClient', () => {
       { ordinal: 203, step: 110 }, // step seq 0 bpm -> 120
       { ordinal: 204, step: 50 }, // step seq 0 gate -> 0.5
       { ordinal: 213, step: 15 }, // step seq 0 step 0 -> 100
+      // Arp user pattern Usr1 (pattern 0): step 0 accent (2), step 1 on (1),
+      // length 16 (common ordinals).
+      { ordinal: 1008, step: 16 }, // Usr1 length
+      { ordinal: 1016, step: 2 }, // step 0 state -> accent
+      { ordinal: 1018, step: 1 }, // step 1 state -> on
     ];
-    const arp = new Uint8Array(64);
-    const view = new DataView(arp.buffer);
-    view.setUint16(0, 0xffff, true); // pattern 0: all steps on
-    view.setUint16(2, 0x0001, true); // step 0 accent
-    arp[10] = 16; // length
 
-    const port = new ClientPort(records, arp);
+    const port = new ClientPort(records);
     installSerial(port);
     const serial = getPreenfm3Serial();
     await serial.connect(true);
@@ -267,6 +258,86 @@ describe('SerialSynthClient', () => {
     expect(adsr.decay.time).toBeCloseTo(1.5, 5);
     expect(adsr.sustain.time).toBeCloseTo(3.5, 5);
     expect(adsr.release.time).toBeCloseTo(6.5, 5);
+
+    client.dispose();
+    await serial.disconnect();
+  });
+
+  it('applies common ordinals (arp + FX) to a live patch', () => {
+    const patch = createDefaultPatch();
+    // Arp scalars
+    applyOrdinalToPatch(patch, 1000, 1); // Clock -> Int
+    applyOrdinalToPatch(patch, 1001, 140); // BPM
+    applyOrdinalToPatch(patch, 1004, 2); // Pattern -> '3'
+    applyOrdinalToPatch(patch, 1007, 1); // Latch -> On
+    expect(patch.arpeggiator.clockSource).toBe('Int');
+    expect(patch.arpeggiator.clock).toBe(140);
+    expect(patch.arpeggiator.pattern).toBe('3');
+    expect(patch.arpeggiator.latch).toBe('On');
+
+    // User pattern step state (Usr1 step 0 -> accent) and action (Tie = 1)
+    applyOrdinalToPatch(patch, 1016, 2);
+    applyOrdinalToPatch(patch, 1017, 1);
+    expect(patch.arpeggiator.userPatterns?.Usr1?.steps[0]).toBe(100);
+    expect(patch.arpeggiator.userPatterns?.Usr1?.modes[0]).toBe('Tie');
+
+    // FX1: type -> LP (index 2), param1, gain
+    applyOrdinalToPatch(patch, 1144, 2);
+    applyOrdinalToPatch(patch, 1145, 0.3);
+    applyOrdinalToPatch(patch, 1147, 1.5);
+    expect(patch.filters[0].type).toBe('LP');
+    expect(patch.filters[0].param1).toBeCloseTo(0.3, 5);
+    expect(patch.filters[0].gain).toBeCloseTo(1.5, 5);
+
+    // FX2: type -> CHORUS (index 3)
+    applyOrdinalToPatch(patch, 1148, 3);
+    expect(patch.filters[1].type).toBe('CHORUS');
+  });
+
+  it('sends arp + FX edits as common ordinals', async () => {
+    const port = new ClientPort();
+    installSerial(port);
+    const serial = getPreenfm3Serial();
+    await serial.connect(true);
+    await tick();
+
+    const client = new SerialSynthClient();
+    client.setTimbre(1);
+    client.setArpeggiatorClock('Int');
+    client.setArpeggiatorBpm(140);
+    client.setFilterType(1, 'LP');
+    client.setFilterParam1(2, 0.5);
+    await tick();
+
+    expect(port.written).toContain('s 1 1000 1'); // Arp clock -> Int (index 1)
+    expect(port.written).toContain('s 1 1001 130'); // Arp BPM 140 -> step 130 (min 10)
+    expect(port.written).toContain('s 1 1144 2'); // FX1 type -> LP (index 2)
+    expect(port.written).toContain('s 1 1149 50'); // FX2 param1 = 0.5 -> step 50
+
+    client.dispose();
+    await serial.disconnect();
+  });
+
+  it('sends arp user step state to ordinal 1016 (0/1/2)', async () => {
+    const port = new ClientPort();
+    installSerial(port);
+    const serial = getPreenfm3Serial();
+    await serial.connect(true);
+    await tick();
+
+    const client = new SerialSynthClient();
+    client.setTimbre(1);
+    client.setArpeggiatorUserStepState(0, 0, 0); // Off
+    await tick();
+    client.setArpeggiatorUserStepState(0, 0, 1); // On (75)
+    await tick();
+    client.setArpeggiatorUserStepState(0, 0, 2); // Accent (100)
+    await tick();
+
+    // Usr1 pattern 0, step 0 state ordinal = 1016.
+    expect(port.written).toContain('s 1 1016 0');
+    expect(port.written).toContain('s 1 1016 1');
+    expect(port.written).toContain('s 1 1016 2');
 
     client.dispose();
     await serial.disconnect();

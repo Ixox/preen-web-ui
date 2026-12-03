@@ -140,6 +140,29 @@ export function parseUserTableHeader(
   return { target, count, kind };
 }
 
+export interface MeterReading {
+  num: number;
+  db: number;
+}
+
+/**
+ * Parse meter lines `V <n> <db> <ignored>` from `dump 13`.
+ * Only the first value (dB) is used; the second value is skipped.
+ * Missing instruments are simply absent from the returned list.
+ */
+export function parseMeters(lines: string[]): MeterReading[] {
+  const out: MeterReading[] = [];
+  for (const line of lines) {
+    const m = line.match(/^V\s+(\d+)\s+(-?\d+(?:\.\d+)?)/);
+    if (!m) continue;
+    const num = Number(m[1]);
+    const db = Number(m[2]);
+    if (!Number.isFinite(num) || !Number.isFinite(db)) continue;
+    out.push({ num, db });
+  }
+  return out;
+}
+
 export interface ParamEvent {
   timbre: number;
   ordinal: number;
@@ -171,7 +194,11 @@ export function parsePresetHeader(
   return { timbre, count };
 }
 
-/** Parse the preset-dump parameter body: `count` × (u8 ordinal, u16 LE step). */
+/**
+ * Parse the v6 preset-dump parameter body:
+ * `count` × (u16 LE ordinal, u16 LE step), i.e. 4 bytes per record.
+ * Engine ordinals are `0..244`, common ordinals `1000..1163`.
+ */
 export function parsePresetRecords(
   body: Uint8Array,
   count: number,
@@ -179,10 +206,10 @@ export function parsePresetRecords(
   const out: { ordinal: number; step: number }[] = [];
   const view = new DataView(body.buffer, body.byteOffset, body.byteLength);
   for (let i = 0; i < count; i++) {
-    const off = i * 3;
+    const off = i * 4;
     out.push({
-      ordinal: body[off],
-      step: view.getUint16(off + 1, true),
+      ordinal: view.getUint16(off, true),
+      step: view.getUint16(off + 2, true),
     });
   }
   return out;

@@ -6,7 +6,7 @@ import {
   type LogEntry,
   type ScreenshotData,
 } from './Preenfm3Serial';
-import type { KV, PresetEntry, UserTableDump } from './preenfm3Parse';
+import type { KV, MeterReading, PresetEntry, UserTableDump } from './preenfm3Parse';
 
 export interface Preenfm3SerialState {
   connected: boolean;
@@ -19,6 +19,7 @@ export interface Preenfm3SerialState {
   stats: KV[];
   presets: PresetEntry[];
   screenshot: ScreenshotData | null;
+  meters: MeterReading[];
 }
 
 const MAX_LOG = 2000;
@@ -35,6 +36,7 @@ export interface UsePreenfm3Serial {
   loadPresets: (cmd?: string) => Promise<void>;
   takeScreenshot: (compressed?: boolean) => Promise<void>;
   clearLog: () => void;
+  pollMeters: () => Promise<void>;
   dumpUserTable: (target: number) => Promise<UserTableDump>;
   pushUserTable: (target: number, name: string, samples: number[]) => Promise<void>;
   persistUserTable: (target: number) => Promise<void>;
@@ -56,6 +58,7 @@ export function usePreenfm3Serial(): UsePreenfm3Serial {
   const [stats, setStats] = useState<KV[]>(snapshot.stats);
   const [presets, setPresets] = useState<PresetEntry[]>(snapshot.presets);
   const [screenshot, setScreenshot] = useState<ScreenshotData | null>(snapshot.screenshot);
+  const [meters, setMeters] = useState<MeterReading[]>(snapshot.meters);
 
   const [autoStatus, setAutoStatus] = useState(false);
   const [autoInterval, setAutoInterval] = useState(2000);
@@ -78,6 +81,7 @@ export function usePreenfm3Serial(): UsePreenfm3Serial {
     const offStats = client.on('stats', setStats);
     const offPresets = client.on('presets', setPresets);
     const offShot = client.on('screenshot', setScreenshot);
+    const offMeters = client.on('meters', setMeters);
     return () => {
       offLog();
       offConn();
@@ -86,6 +90,7 @@ export function usePreenfm3Serial(): UsePreenfm3Serial {
       offStats();
       offPresets();
       offShot();
+      offMeters();
     };
   }, [client]);
 
@@ -146,6 +151,10 @@ export function usePreenfm3Serial(): UsePreenfm3Serial {
     setLog([]);
   }, [client]);
 
+  const pollMeters = useCallback(async () => {
+    await client.pollMeters();
+  }, [client]);
+
   const dumpUserTable = useCallback(
     async (target: number) => client.dumpUserTable(target),
     [client],
@@ -174,6 +183,7 @@ export function usePreenfm3Serial(): UsePreenfm3Serial {
       stats,
       presets,
       screenshot,
+      meters,
     },
     autoStatus,
     autoInterval,
@@ -185,6 +195,7 @@ export function usePreenfm3Serial(): UsePreenfm3Serial {
     loadPresets,
     takeScreenshot,
     clearLog,
+    pollMeters,
     dumpUserTable,
     pushUserTable,
     persistUserTable,

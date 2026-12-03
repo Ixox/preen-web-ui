@@ -66,7 +66,10 @@ class PushPort {
       const target = Number(parts[1]);
       const bytes = Number(parts[2]);
       this.received.header = cmd;
-      this.kind = target >= 21 && target <= 26 ? 'wave' : 'env';
+      this.kind =
+        (target >= 21 && target <= 26) || (target >= 41 && target <= 46)
+          ? 'wave'
+          : 'env';
       this.awaitingBody = bytes;
       this.pushText(`P ${target} ${bytes} ${this.kind}\n`);
     } else if (cmd.startsWith('write ')) {
@@ -159,6 +162,54 @@ describe('Preenfm3Serial.pushUserTable', () => {
     await expect(client.pushUserTable(31, 'BAD', new Array(10).fill(0))).rejects.toThrow(
       'env table must have 64 samples',
     );
+    expect(port.received.header).toBeNull();
+
+    await client.disconnect();
+  });
+
+  it('pushes a built-in wave (target 41) with a power-of-two length', async () => {
+    const port = new PushPort();
+    installSerial(port);
+    const client = new Preenfm3Serial();
+    await client.connect(true);
+    await tick();
+
+    const samples = new Array(8).fill(0).map((_, i) => Math.sin((i / 8) * Math.PI * 2));
+    await client.pushUserTable(41, 'sin', samples);
+
+    expect(port.received.header).toBe('push 41 36');
+    expect(port.received.body!.length).toBe(36);
+    expect(dec.decode(port.received.body!.slice(0, 4))).toBe('sin ');
+
+    await client.disconnect();
+  });
+
+  it('rejects built-in wave lengths that are not a power of two', async () => {
+    const port = new PushPort();
+    installSerial(port);
+    const client = new Preenfm3Serial();
+    await client.connect(true);
+    await tick();
+
+    await expect(
+      client.pushUserTable(41, 'bad', new Array(12).fill(0)),
+    ).rejects.toThrow('power of two');
+    expect(port.received.header).toBeNull();
+
+    await client.disconnect();
+  });
+
+  it('rejects built-in wave lengths over the per-target maximum', async () => {
+    const port = new PushPort();
+    installSerial(port);
+    const client = new Preenfm3Serial();
+    await client.connect(true);
+    await tick();
+
+    // Target 44 max is 1024; 2048 is a power of two but out of range.
+    await expect(
+      client.pushUserTable(44, 'big', new Array(2048).fill(0)),
+    ).rejects.toThrow('power of two');
     expect(port.received.header).toBeNull();
 
     await client.disconnect();

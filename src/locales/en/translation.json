@@ -55,6 +55,7 @@
     }
   },
   "operator": {
+    "all": "All",
     "shape": "Shape",
     "shapeLoading": "Loading shape…",
     "shapeId": "ID {{id}}",
@@ -277,8 +278,13 @@
     "title": "PreenFM3 Web Editor",
     "description1": "Web editor for the PreenFM3 FM synthesizer, featuring patch creation and editing through a modern and intuitive interface.",
     "description2": "Developed with React, TypeScript and styled-components. MIDI interface via Web MIDI API for bidirectional communication with PreenFM3.",
+    "creditsOriginal": "Original Web UI by",
+    "originalAuthor": "Patrick Vigouroux (pvig)",
+    "creditsModified": "Modified by",
+    "forkAuthor": "Xavier Hosxe (Ixox)",
+    "creditsModifiedDetail": "— user-data editing & USB-console communication",
     "version": "Version: {{version}}",
-    "projectLink": "Project on GitHub",
+    "projectLink": "Original project on GitHub",
     "close": "Close"
   },
   "nav": {

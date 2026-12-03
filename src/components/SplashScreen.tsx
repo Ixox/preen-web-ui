@@ -18,7 +18,8 @@ const SUBTITLE = '·  W E B  U I  ·  F M  S Y N T H E S I Z E R  E D I T O R  �
 const SCROLLER =
   '* * *  P R E E N F M ³  W E B  U I  · ' +
   ' FM Synthesizer Patch Editor · ' +
-  ' Coded with ♥ in TypeScript + React · ' +
+  ' Original Web UI by Patrick Vigouroux (pvig) · ' +
+  ' User-data editing & USB-console link by Xavier Hosxe (Ixox) · ' +
   ' PreenFM3 hardware by Xavier Hosxe · ' +
   '* * * * * * * * · * * * * * * * * · ';
 
@@ -196,14 +197,31 @@ const Hr = styled.div`
 
 const Credits = styled.div`
   display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px;
+  flex-direction: column;
+  gap: 3px;
   color: #33335a;
   font-size: 0.62rem;
 
   span {
     color: #4a4a7a;
+  }
+
+  .credits-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+`;
+
+const CreditLink = styled.a`
+  color: #4a8aff;
+  text-decoration: none;
+  border-bottom: 1px dotted #2a4a8a;
+  transition: color 0.15s, border-color 0.15s;
+
+  &:hover {
+    color: #6ab0ff;
+    border-bottom-color: #6ab0ff;
   }
 `;
 
@@ -341,9 +359,38 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onClose, noAutoClose
           <Hr />
 
           <Credits>
-            <div>Hardware : <span>PreenFM3 by Xavier Hosxe</span></div>
-            <div>Web UI : <span>patvig</span></div>
-            <div>Stack : <span>TypeScript · React · Vite</span></div>
+            <div className="credits-row">
+              Original Web UI :{' '}
+              <CreditLink
+                href="https://github.com/pvig/preen-web-ui"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Original project by Patrick Vigouroux on GitHub"
+              >
+                Patrick Vigouroux (pvig)
+              </CreditLink>
+            </div>
+            <div className="credits-row">
+              Modified by :{' '}
+              <CreditLink
+                href="https://github.com/Ixox/preen-web-ui"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Fork by Xavier Hosxe on GitHub"
+              >
+                Xavier Hosxe (Ixox)
+              </CreditLink>{' '}
+              <span>— user-data editing &amp; USB-console communication</span>
+            </div>
+            <div className="credits-row">
+              Hardware : <span>PreenFM3 by Xavier Hosxe</span>
+            </div>
+            <div className="credits-row">
+              Stack : <span>TypeScript · React · Vite</span>
+            </div>
+            <div className="credits-row">
+              Version : <span>v{__APP_VERSION__}</span>
+            </div>
           </Credits>
 
           <ProgressTrack>

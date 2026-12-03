@@ -1,5 +1,6 @@
 import { ByteQueue } from './ByteQueue';
 import type { SerialPort } from './webSerial';
+import { BUILTIN_WAVE_MAX, isBuiltinWaveTarget } from './wavImport';
 import { debugLog } from '../utils/debug';
 import { describeParam } from './pfm3Params';
 import {
@@ -7,12 +8,14 @@ import {
   decodeRleShot,
   parseEventLine,
   parseKV,
+  parseMeters,
   parsePresetHeader,
   parsePresetRecords,
   parsePresets,
   parseUserTableBody,
   parseUserTableHeader,
   type KV,
+  type MeterReading,
   type ParamEvent,
   type PresetEntry,
   type UserTableDump,
@@ -52,6 +55,7 @@ export interface Preenfm3Snapshot {
   stats: KV[];
   presets: PresetEntry[];
   screenshot: ScreenshotData | null;
+  meters: MeterReading[];
 }
 
 export interface Preenfm3SerialEvents {
@@ -63,6 +67,7 @@ export interface Preenfm3SerialEvents {
   presets: PresetEntry[];
   screenshot: ScreenshotData;
   paramEvent: ParamEvent;
+  meters: MeterReading[];
 }
 
 type Listener<K extends keyof Preenfm3SerialEvents> = (payload: Preenfm3SerialEvents[K]) => void;
@@ -106,20 +111,17 @@ type DumpState = 'header' | 'body' | 'trailer' | null;
 export interface PresetDumpResult {
   timbre: number;
   records: { ordinal: number; step: number }[];
-  arp: Uint8Array | null;
 }
 
 interface PresetDumpEntry {
   timbre: number;
   count: number;
   records: { ordinal: number; step: number }[] | null;
-  arp: Uint8Array | null;
-  arpRemaining: number;
   resolve: (result: PresetDumpResult) => void;
   reject: (err: Error) => void;
 }
 
-type PresetDumpState = 'header' | 'body' | 'arpHeader' | 'arp' | 'trailer' | null;
+type PresetDumpState = 'header' | 'body' | 'trailer' | null;
 
 export function isSerialSupported(): boolean {
   return (
@@ -169,6 +171,7 @@ export class Preenfm3Serial {
   private statsKV: KV[] = [];
   private presetsList: PresetEntry[] = [];
   private screenshotData: ScreenshotData | null = null;
+  private metersList: MeterReading[] = [];
 
   get isConnected(): boolean {
     return this.connected;
@@ -189,6 +192,7 @@ export class Preenfm3Serial {
       stats: this.statsKV,
       presets: this.presetsList,
       screenshot: this.screenshotData,
+      meters: this.metersList,
     };
   }
 
@@ -262,15 +266,20 @@ export class Preenfm3Serial {
     this.emit('screenshot', data);
   }
 
+  private setMeters(items: MeterReading[]): void {
+    this.metersList = items;
+    this.emit('meters', items);
+  }
+
   // ── Commands ───────────────────────────────────────────────────────────────
 
-  private async sendLine(cmd: string): Promise<void> {
+  private async sendLine(cmd: string, quiet = false): Promise<void> {
     if (!this.connected || !this.writer) throw new Error('not connected');
-    debugLog(`🖥️ CONSOLE TX: ${cmd}`);
+    if (!quiet) debugLog(`🖥️ CONSOLE TX: ${cmd}`);
     await this.writer.write(encoder.encode(cmd + '\n'));
   }
 
-  private rawCommand(cmd: string, timeoutMs?: number): Promise<string[]> {
+  private rawCommand(cmd: string, timeoutMs?: number, quiet = false): Promise<string[]> {
     return new Promise((resolve, reject) => {
       if (!this.connected) {
         reject(new Error('not connected'));
@@ -284,7 +293,7 @@ export class Preenfm3Serial {
         }
       }, timeoutMs || 3000);
       this.pending = entry;
-      this.sendLine(cmd).catch((e: Error) => {
+      this.sendLine(cmd, quiet).catch((e: Error) => {
         if (this.pending === entry) this.pending = null;
         if (entry.timer) clearTimeout(entry.timer);
         reject(e);
@@ -359,6 +368,26 @@ export class Preenfm3Serial {
       if (err.message === 'timeout') this.log('Reconnect recommended.', 'warn');
     } finally {
       this.setBusy(false);
+    }
+  }
+
+  /**
+   * Poll per-instrument output meters (`dump 13`). Quiet and non-busy so it can
+   * run on a fast timer without blocking user commands. Missing instruments are
+   * simply absent from the emitted list.
+   */
+  async pollMeters(): Promise<void> {
+    if (!this.connected) return;
+    try {
+      const lines = await this.withLock(() => this.rawCommand('dump 13', 2000, true));
+      // On error (e.g. target unsupported) clear to empty so meters don't freeze.
+      if (lines.some((line) => line.startsWith('ERR '))) {
+        this.setMeters([]);
+        return;
+      }
+      this.setMeters(parseMeters(lines));
+    } catch {
+      // Silent: meter polling is best-effort.
     }
   }
 
@@ -467,7 +496,8 @@ export class Preenfm3Serial {
    */
   async dumpUserTable(target: number): Promise<UserTableDump> {
     if (!this.connected) throw new Error('not connected');
-    if (this.busy) throw new Error('busy');
+    // Do not bail on `busy`: the console may still be running its connect-time
+    // commands. `withLock` serialises us behind them.
     this.setBusy(true);
     try {
       const dump = await this.withLock(() => this.rawDump(target));
@@ -523,8 +553,19 @@ export class Preenfm3Serial {
     if (!this.connected) throw new Error('not connected');
     if (this.busy) throw new Error('busy');
 
-    const kind: UserTableKind = target >= 21 && target <= 26 ? 'wave' : 'env';
-    if (kind === 'wave') {
+    const builtin = isBuiltinWaveTarget(target);
+    const kind: UserTableKind =
+      builtin || (target >= 21 && target <= 26) ? 'wave' : 'env';
+    if (builtin) {
+      const max = BUILTIN_WAVE_MAX[target];
+      const n = samples.length;
+      const pow2 = n > 0 && (n & (n - 1)) === 0;
+      if (n < 8 || n > max || !pow2) {
+        throw new Error(
+          `built-in wave table must be a power of two in 8..${max} samples`,
+        );
+      }
+    } else if (kind === 'wave') {
       if (samples.length < 32 || samples.length > 1024) {
         throw new Error('wave table must have 32..1024 samples');
       }
@@ -623,7 +664,7 @@ export class Preenfm3Serial {
       req.reject(new Error('incomplete preset dump'));
       return;
     }
-    req.resolve({ timbre: req.timbre, records: req.records, arp: req.arp });
+    req.resolve({ timbre: req.timbre, records: req.records });
   }
 
   private failPreset(err: Error): void {
@@ -641,8 +682,6 @@ export class Preenfm3Serial {
         timbre,
         count: 0,
         records: null,
-        arp: null,
-        arpRemaining: 0,
         resolve,
         reject,
       };
@@ -722,21 +761,6 @@ export class Preenfm3Serial {
         this.presetState = 'body';
         return;
       }
-      if (this.presetState === 'arpHeader') {
-        if (line.startsWith('ERR ')) {
-          this.failPreset(new Error(line));
-          return;
-        }
-        const m = /^A\s+(\d+)/.exec(line.trim());
-        if (!m) {
-          this.failPreset(new Error('bad arp header: ' + (line || 'empty')));
-          return;
-        }
-        const n = Number(m[1]);
-        this.presetReq.arpRemaining = Number.isFinite(n) ? n * 16 : 0;
-        this.presetState = this.presetReq.arpRemaining > 0 ? 'arp' : 'trailer';
-        return;
-      }
       if (this.presetState === 'trailer') {
         if (line === 'OK') this.succeedPreset();
         else this.failPreset(new Error('bad trailer: ' + line));
@@ -802,14 +826,8 @@ export class Preenfm3Serial {
       while (this.connected && sid === this.session && this.queue) {
         const queue = this.queue;
         if (this.presetState === 'body' && this.presetReq) {
-          const body = await queue.readExactly(this.presetReq.count * 3, 10000);
+          const body = await queue.readExactly(this.presetReq.count * 4, 10000);
           this.presetReq.records = parsePresetRecords(body, this.presetReq.count);
-          this.presetState = 'arpHeader';
-          continue;
-        }
-        if (this.presetState === 'arp' && this.presetReq) {
-          const arp = await queue.readExactly(this.presetReq.arpRemaining, 10000);
-          this.presetReq.arp = arp;
           this.presetState = 'trailer';
           continue;
         }

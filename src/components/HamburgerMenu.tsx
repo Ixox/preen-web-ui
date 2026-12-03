@@ -371,6 +371,19 @@ export const HamburgerMenu: React.FC = () => {
             {t('about.description2')}
           </AboutText>
           <AboutText>
+            {t('about.creditsOriginal')}{' '}
+            <AboutLink href="https://github.com/pvig/preen-web-ui" target="_blank" rel="noopener noreferrer">
+              {t('about.originalAuthor')}
+            </AboutLink>
+          </AboutText>
+          <AboutText>
+            {t('about.creditsModified')}{' '}
+            <AboutLink href="https://github.com/Ixox/preen-web-ui" target="_blank" rel="noopener noreferrer">
+              {t('about.forkAuthor')}
+            </AboutLink>{' '}
+            {t('about.creditsModifiedDetail')}
+          </AboutText>
+          <AboutText>
             {t('about.version', { version: __APP_VERSION__ })}
           </AboutText>
           <AboutText>

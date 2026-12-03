@@ -43,37 +43,49 @@ const Title = styled.h3`
   margin: 0;
 `;
 
-/** Top widget bar: Frequency, Fine Tune, Keyboard Tracking, Shape. */
-const WidgetBar = styled.div`
+/** Holds the widget bar and waveform plot. Stacked by default; side by side
+ *  (buttons left, plot right) in single-operator mode. */
+const TopRow = styled.div<{ $single?: boolean }>`
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  flex-direction: ${props => (props.$single ? 'row' : 'column')};
+  align-items: ${props => (props.$single ? 'center' : 'stretch')};
+  justify-content: center;
   gap: 6px;
   margin-bottom: 6px;
 `;
 
+/** Top widget bar: Frequency, Fine Tune, Keyboard Tracking, Shape. */
+const WidgetBar = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+`;
+
 const WidgetBarRight = styled.div`
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 6px;
 `;
 
 const ControlsRow = styled.div`
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  align-items: center;
+  justify-content: center;
   margin-bottom: 0;
 `;
 
-const PlotWrap = styled.div`
-  margin-bottom: 6px;
+const PlotWrap = styled.div<{ $single?: boolean }>`
+  ${props => props.$single && 'flex: 1 1 auto; min-width: 0; max-width: 400px;'}
 `;
 
 interface OperatorPanelProps {
   opNumber: number;
+  single?: boolean;
 }
 
-export const OperatorPanel = ({ opNumber }: OperatorPanelProps) => {
+export const OperatorPanel = ({ opNumber, single = false }: OperatorPanelProps) => {
   const selectedOperator = useOperator(opNumber);
   const { highlightedNode, setHighlightedNode } = useFMSynthContext();
   const { theme } = useThemeStore();
@@ -93,53 +105,55 @@ export const OperatorPanel = ({ opNumber }: OperatorPanelProps) => {
       </PanelHeader>
 
       <PanelBody>
-      <WidgetBar>
-        <KnobBase
-          label={t('operator.frequency')}
-          value={selectedOperator?.frequency ?? 0}
-          defaultValue={1}
-          min={0}
-          max={16}
-          step={0.01}
-          onChange={val => updateOperator(opId, { frequency: val })}
-          renderLabel={(v: number) => v.toFixed(2)}
-          labelPosition="top"
-          color={theme.colors.knobFrequency}
-          strokeColor={theme.colors.knobStroke}
-          backgroundColor={theme.colors.knobBackground}
-          size={54}
-          knobRadius={15}
-        />
-        <KnobBase
-          label={t('operator.fineTune')}
-          value={selectedOperator?.detune ?? 0}
-          defaultValue={0}
-          min={-16}
-          max={16}
-          step={0.01}
-          onChange={val => updateOperator(opId, { detune: val })}
-          renderLabel={(v: number) => v.toFixed(2)}
-          labelPosition="top"
-          color={theme.colors.knobFrequency}
-          strokeColor={theme.colors.knobStroke}
-          backgroundColor={theme.colors.knobBackground}
-          size={54}
-          knobRadius={15}
-        />
-        <WidgetBarRight>
-          <KeyboardTrackingSelect
-            value={selectedOperator?.keyboardTracking ?? 1}
-            onChange={(keyboardTracking) => updateOperator(opId, { keyboardTracking })}
+      <TopRow $single={single}>
+        <WidgetBar>
+          <KnobBase
+            label={t('operator.frequency')}
+            value={selectedOperator?.frequency ?? 0}
+            defaultValue={1}
+            min={0}
+            max={16}
+            step={0.01}
+            onChange={val => updateOperator(opId, { frequency: val })}
+            renderLabel={(v: number) => v.toFixed(2)}
+            labelPosition="top"
+            color={theme.colors.knobFrequency}
+            strokeColor={theme.colors.knobStroke}
+            backgroundColor={theme.colors.knobBackground}
+            size={54}
+            knobRadius={15}
           />
-          <ShapeSelector operatorId={opId} />
-        </WidgetBarRight>
-      </WidgetBar>
+          <KnobBase
+            label={t('operator.fineTune')}
+            value={selectedOperator?.detune ?? 0}
+            defaultValue={0}
+            min={-16}
+            max={16}
+            step={0.01}
+            onChange={val => updateOperator(opId, { detune: val })}
+            renderLabel={(v: number) => v.toFixed(2)}
+            labelPosition="top"
+            color={theme.colors.knobFrequency}
+            strokeColor={theme.colors.knobStroke}
+            backgroundColor={theme.colors.knobBackground}
+            size={54}
+            knobRadius={15}
+          />
+          <WidgetBarRight>
+            <KeyboardTrackingSelect
+              value={selectedOperator?.keyboardTracking ?? 1}
+              onChange={(keyboardTracking) => updateOperator(opId, { keyboardTracking })}
+            />
+            <ShapeSelector operatorId={opId} />
+          </WidgetBarRight>
+        </WidgetBar>
 
-      <PlotWrap>
-        <OscWaveformPlot operatorId={opId} />
-      </PlotWrap>
+        <PlotWrap $single={single}>
+          <OscWaveformPlot operatorId={opId} />
+        </PlotWrap>
+      </TopRow>
 
-      <AdsrControl operatorId={opId} />
+      <AdsrControl operatorId={opId} height={single ? 300 : 160} />
 
       {supportsOperatorPhase && (
         <ControlsRow>

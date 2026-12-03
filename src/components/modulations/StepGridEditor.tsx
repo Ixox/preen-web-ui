@@ -201,6 +201,9 @@ export function StepGridEditor<M extends string>({
 
   const stepsContainerRef = useRef<HTMLDivElement>(null);
   const modeMenuRef = useRef<HTMLDivElement>(null);
+  // Set when a mousedown/up (or drag) already produced an onStepsChange for the
+  // current gesture, so the trailing `click` doesn't re-emit a conflicting value.
+  const drewThisGestureRef = useRef(false);
   const displaySteps = localSteps || steps;
 
   useEffect(() => {
@@ -258,6 +261,7 @@ export function StepGridEditor<M extends string>({
 
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     if (readOnly) return;
+    drewThisGestureRef.current = true;
     setIsDrawing(true);
     const newSteps = [...steps];
     const hit = findStepAndValue(e.clientX, e.clientY);
@@ -274,13 +278,24 @@ export function StepGridEditor<M extends string>({
       onStepsChange?.(localSteps);
       setLocalSteps(null);
     }
+    // Let the trailing `click` (same gesture) observe the flag, then clear it
+    // so the next independent gesture isn't swallowed.
+    setTimeout(() => {
+      drewThisGestureRef.current = false;
+    }, 0);
   };
 
   const handleStepClick = (index: number, e: React.MouseEvent<HTMLDivElement>) => {
     if (readOnly || !isStepEditable(modes[index])) return;
+    // A click always follows mousedown/up on the container, which already
+    // emitted the intended value; skip the duplicate, coordinate-derived one.
+    if (drewThisGestureRef.current) {
+      drewThisGestureRef.current = false;
+      return;
+    }
     const rect = e.currentTarget.getBoundingClientRect();
     const value = calculateValueFromMouseY(e, rect);
-    const newSteps = [...steps];
+    const newSteps = [...displaySteps];
     newSteps[index] = value;
     onStepsChange?.(newSteps);
   };
@@ -302,6 +317,9 @@ export function StepGridEditor<M extends string>({
         onStepsChange?.(localSteps);
         setLocalSteps(null);
       }
+      setTimeout(() => {
+        drewThisGestureRef.current = false;
+      }, 0);
     };
     window.addEventListener('mousemove', handleGlobalMouseMove);
     window.addEventListener('mouseup', handleGlobalMouseUp);
