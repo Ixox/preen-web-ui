@@ -4,16 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { ThemeToggle } from '../theme/ThemeToggle';
 import { LanguageToggle } from './LanguageToggle';
 import { useUIStore } from '../stores/uiStore';
-import { CONTENT_WIDTH_OPTIONS } from '../theme/layout';
 import { DIGIT_FONT_OPTIONS, FONT_FAMILY_OPTIONS } from '../theme/fonts';
 import { StyledSelect } from './StyledSelect';
+import { controlButton, CONTROL_HEIGHT, CONTROL_RADIUS } from '../theme/controls';
 
-const WIDTH_LABEL_KEYS: Record<(typeof CONTENT_WIDTH_OPTIONS)[number], string> = {
-  900: 'menu.widthNarrow',
-  1200: 'menu.widthMedium',
-  1600: 'menu.widthLarge',
-};
 import { SplashScreen } from './SplashScreen';
+import { FlashBootloaderModal } from './FlashBootloaderModal';
 
 const MenuContainer = styled.div`
   position: relative;
@@ -21,24 +17,10 @@ const MenuContainer = styled.div`
 `;
 
 const HamburgerButton = styled.button`
-  background: ${props => props.theme.colors.button};
-  border: 1px solid ${props => props.theme.colors.border};
-  border-radius: 6px;
-  padding: 8px 12px;
-  cursor: pointer;
-  color: ${props => props.theme.colors.text};
+  ${controlButton}
+  padding: 0 12px;
   font-size: 18px;
   line-height: 1;
-  transition: all 0.2s;
-
-  &:hover {
-    background: ${props => props.theme.colors.buttonHover};
-  }
-
-  &:active {
-    background: ${props => props.theme.colors.primary};
-    color: white;
-  }
 `;
 
 const DropdownMenu = styled.div<{ $isOpen: boolean }>`
@@ -49,6 +31,7 @@ const DropdownMenu = styled.div<{ $isOpen: boolean }>`
   background: ${props => props.theme.colors.panel};
   border: 1px solid ${props => props.theme.colors.border};
   border-radius: 8px;
+  overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   min-width: 290px;
   max-width: 360px;
@@ -60,13 +43,14 @@ const DropdownMenu = styled.div<{ $isOpen: boolean }>`
 `;
 
 const MenuItem = styled.div`
-  padding: 13px 16px;
+  padding: 10px 16px;
+  min-height: ${CONTROL_HEIGHT + 20}px;
   border-bottom: 1px solid ${props => props.theme.colors.border};
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-  
+
   &:last-child {
     border-bottom: none;
   }
@@ -80,17 +64,20 @@ const MenuLabel = styled.span`
 `;
 
 const AboutButton = styled.button`
-  background: none;
-  border: none;
-  color: ${props => props.theme.colors.text};
-  cursor: pointer;
-  padding: 0;
-  font-size: 0.875rem;
-  text-decoration: underline;
-  
-  &:hover {
-    color: ${props => props.theme.colors.primary};
-  }
+  ${controlButton}
+  min-width: 88px;
+`;
+
+const MenuFooter = styled.div`
+  display: flex;
+  padding: 12px 16px 16px;
+  border-top: 1px solid ${props => props.theme.colors.border};
+`;
+
+const MenuAction = styled.button`
+  ${controlButton}
+  width: 100%;
+  font-weight: 600;
 `;
 
 const AboutModal = styled.div<{ $isOpen: boolean }>`
@@ -156,26 +143,28 @@ const CloseButton = styled.button`
 
 const SegmentedToggle = styled.div`
   display: inline-flex;
-  border: 1px solid ${props => props.theme.colors.border};
-  border-radius: 8px;
+  height: ${CONTROL_HEIGHT}px;
+  border: 1px solid ${props => props.theme.colors.controlBorder};
+  border-radius: ${CONTROL_RADIUS}px;
   overflow: hidden;
   flex-shrink: 0;
 `;
 
 const SegmentButton = styled.button<{ $active: boolean }>`
   border: none;
-  padding: 7px 12px;
-  min-width: 78px;
-  font-size: 0.8rem;
-  font-weight: ${p => p.$active ? 700 : 400};
+  padding: 0 12px;
+  min-width: 74px;
+  height: 100%;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: ${p => p.$active ? 600 : 400};
   cursor: pointer;
-  transition: background 0.2s, color 0.2s;
+  transition: background 0.15s, color 0.15s;
   background: ${p => p.$active ? p.theme.colors.primary : p.theme.colors.button};
   color: ${p => p.$active ? 'white' : p.theme.colors.text};
-  box-shadow: ${p => p.$active ? 'inset 0 0 0 1px rgba(255, 255, 255, 0.25)' : 'none'};
 
   &:hover {
-    background: ${p => p.$active ? p.theme.colors.primary : p.theme.colors.buttonHover};
+    background: ${p => p.$active ? p.theme.colors.primaryHover : p.theme.colors.buttonHover};
   }
 `;
 
@@ -206,12 +195,12 @@ const ToggleSwitch = styled.button<{ $on: boolean }>`
 export const HamburgerMenu: React.FC = () => {
   const { t } = useTranslation();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [isAboutOpen, setIsAboutOpen] = useState(true);
+  const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [isSplashOpen, setIsSplashOpen] = useState(false);
+  const [isBootloaderOpen, setIsBootloaderOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const {
     starfieldEnabled, toggleStarfield, knobDragMode, setKnobDragMode,
-    contentWidth, setContentWidth,
     fontFamily, setFontFamily, digitFontFamily, setDigitFontFamily,
   } = useUIStore();
 
@@ -238,6 +227,11 @@ export const HamburgerMenu: React.FC = () => {
 
   const handleSplashClick = () => {
     setIsSplashOpen(true);
+    setIsMenuOpen(false);
+  };
+
+  const handleBootloaderClick = () => {
+    setIsBootloaderOpen(true);
     setIsMenuOpen(false);
   };
 
@@ -291,26 +285,6 @@ export const HamburgerMenu: React.FC = () => {
           </MenuItem>
 
           <MenuItem>
-            <MenuLabel>{t('menu.width')}</MenuLabel>
-            <SegmentedToggle
-              role="group"
-              aria-label={t('menu.width')}
-            >
-              {CONTENT_WIDTH_OPTIONS.map((width) => (
-                <SegmentButton
-                  key={width}
-                  type="button"
-                  $active={contentWidth === width}
-                  aria-pressed={contentWidth === width}
-                  onClick={() => setContentWidth(width)}
-                >
-                  {t(WIDTH_LABEL_KEYS[width])}
-                </SegmentButton>
-              ))}
-            </SegmentedToggle>
-          </MenuItem>
-
-          <MenuItem>
             <MenuLabel>{t('menu.globalFont', 'Global font')}</MenuLabel>
             <StyledSelect
               $minWidth="150px"
@@ -356,10 +330,19 @@ export const HamburgerMenu: React.FC = () => {
               {t('menu.splashOpen')}
             </AboutButton>
           </MenuItem>
+
+          <MenuFooter>
+            <MenuAction onClick={handleBootloaderClick}>
+              {t('menu.flashBootloader', 'Flash bootloader')}
+            </MenuAction>
+          </MenuFooter>
         </DropdownMenu>
       </MenuContainer>
 
       {isSplashOpen && <SplashScreen onClose={() => setIsSplashOpen(false)} noAutoClose />}
+      {isBootloaderOpen && (
+        <FlashBootloaderModal onClose={() => setIsBootloaderOpen(false)} />
+      )}
 
       <AboutModal $isOpen={isAboutOpen} onClick={handleCloseAbout}>
         <AboutContent onClick={e => e.stopPropagation()}>

@@ -23,6 +23,7 @@ class FakePort {
   onWrite(cmd: string): void {
     if (cmd === 'status') this.push('firmware 3.0\nOK\n');
     else if (cmd === 'stats') this.push('cpu 12\nOK\n');
+    else if (cmd === 'pc' || cmd === 'ps') this.push('ERR busy\n');
     else if (cmd.startsWith('dump')) this.push('D 10 1 text\nT 1 PFM3 Foo\nOK\n');
   }
 

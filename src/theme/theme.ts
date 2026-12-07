@@ -20,6 +20,7 @@ export interface Theme {
     // Bordures
     border: string;
     borderHover: string;
+    controlBorder: string;
     
     // Accents / Primaires
     primary: string;
@@ -95,6 +96,7 @@ export const darkTheme: Theme = {
     
     border: '#4a5568',
     borderHover: '#63b3ed',
+    controlBorder: '#718096',
     
     primary: '#63b3ed',
     primaryHover: '#4299e1',
@@ -163,6 +165,7 @@ export const lightTheme: Theme = {
     
     border: '#e2e8f0',
     borderHover: '#3182ce',
+    controlBorder: '#cbd5e0',
     
     primary: '#3182ce',
     primaryHover: '#2c5282',

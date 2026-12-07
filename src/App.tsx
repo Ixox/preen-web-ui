@@ -5,6 +5,8 @@ import { PatchEditor } from './screens/PatchEditor';
 import { ModulationsEditor } from './screens/modulationsEditor';
 import { ArpFilterEditor } from './screens/ArpFilterEditor';
 import { EffectsEditor } from './screens/EffectsEditor';
+import { RomplerEditor } from './screens/RomplerEditor';
+import { ManageSamples } from './screens/ManageSamples';
 import { PreenTools } from './screens/PreenTools';
 
 import { MidiMenu } from './midi/ui/MidiMenu';
@@ -24,10 +26,11 @@ import { CommunityScreen } from './screens/CommunityScreen';
 import { Preenfm3Console } from './screens/console';
 import { UserCurves } from './screens/UserCurves';
 import { USE_MIDI_DEVICE, USE_CONSOLE_DEVICE } from './config';
+import { useSerialConnection } from './serial/useSerialConnection';
 import { useSerialPatchSync } from './serial/useSerialPatchSync';
 import { useConsolePresets } from './serial/useConsolePresets';
-
-type AppScreen = 'preenfm3' | 'user' | 'patch' | 'modulations' | 'arp' | 'effects' | 'tools' | 'community';
+import { useVisibleTabs } from './navigation/useVisibleTabs';
+import { TAB_META, type AppScreen } from './navigation/tabs';
 
 const AppContainer = styled.div<{ $starfield: boolean }>`
   background-color: ${props =>
@@ -182,7 +185,7 @@ const Nav = styled.nav<{ $maxWidth: number }>`
     align-items: flex-end;
   }
   
-  button {
+  .nav-tabs button {
     background-color: ${props => props.theme.colors.button};
     color: ${props => props.theme.colors.text};
     border: 1px solid ${props => props.theme.colors.border};
@@ -215,9 +218,9 @@ const Nav = styled.nav<{ $maxWidth: number }>`
     }
   }
   
-  /* Ajustement spécifique pour tous les boutons sur Firefox */
+  /* Ajustement spécifique pour les onglets sur Firefox */
   @-moz-document url-prefix() {
-    button {
+    .nav-tabs button {
       padding: 8px 16px !important;
       font-size: 0.9rem !important;
       line-height: 1.3 !important;
@@ -279,6 +282,23 @@ export default function App() {
   const selectedTimbre = useSynthStore((s) => s.selectedTimbre);
   const presets = useConsolePresets();
   const currentPreset = presets.find((p) => Number(p.num) === selectedTimbre);
+  const visibleTabs = useVisibleTabs();
+  const visibleTabIds = visibleTabs.map((tab) => tab.id);
+
+  useEffect(() => {
+    if (!visibleTabs.some((tab) => tab.id === currentScreen)) {
+      setCurrentScreen('preenfm3');
+    }
+  }, [visibleTabs, currentScreen]);
+
+  // Losing the console connection drops every engine tab, so fall back to the
+  // Preenfm3 console tab explicitly.
+  const serialConnected = useSerialConnection();
+  useEffect(() => {
+    if (USE_CONSOLE_DEVICE && !serialConnected) {
+      setCurrentScreen('preenfm3');
+    }
+  }, [serialConnected]);
 
   // Restore JWT session on mount
   useEffect(() => {
@@ -299,16 +319,14 @@ export default function App() {
   }, []);
 
   const { starfieldEnabled, contentWidth } = useUIStore();
-  const TAB_ORDER: AppScreen[] = ['preenfm3', 'user', 'patch', 'modulations', 'arp', 'tools'];
-  const PLUNGE_SCREENS: AppScreen[] = ['patch', 'modulations', 'arp'];
-  const movementMode = PLUNGE_SCREENS.includes(currentScreen) ? 'plunge' : 'rotation';
+  const movementMode = TAB_META[currentScreen]?.plunge ? 'plunge' : 'rotation';
 
   return (
     <ThemeProvider theme={theme}>
       <GlobalStyles />
       {theme.name === 'dark' && starfieldEnabled && (
         <StarfieldCanvas
-          tabIndex={TAB_ORDER.indexOf(currentScreen)}
+          tabIndex={visibleTabIds.indexOf(currentScreen)}
           bgColor={theme.colors.background}
           movement={movementMode}
         />
@@ -318,31 +336,15 @@ export default function App() {
         <NavWrapper>
         <Nav $maxWidth={contentWidth}>
           <div className="nav-tabs">
-            <button onClick={() => setCurrentScreen('preenfm3')} className={currentScreen === 'preenfm3' ? 'active' : ''}>
-              {t('nav.preenfm3')}
-            </button>
-            <button onClick={() => setCurrentScreen('user')} className={currentScreen === 'user' ? 'active' : ''}>
-              {t('nav.user')}
-            </button>
-            <button onClick={() => setCurrentScreen('patch')} className={currentScreen === 'patch' ? 'active' : ''}>
-              {t('nav.patch')}
-            </button>
-            <button onClick={() => setCurrentScreen('modulations')} className={currentScreen === 'modulations' ? 'active' : ''}>
-              {t('nav.modulations')}
-            </button>
-            <button onClick={() => setCurrentScreen('arp')} className={currentScreen === 'arp' ? 'active' : ''}>
-              {t('nav.arp')}
-            </button>
-            {!USE_CONSOLE_DEVICE && (
-              <button onClick={() => setCurrentScreen('tools')} className={currentScreen === 'tools' ? 'active' : ''}>
-                {t('nav.tools')}
+            {visibleTabs.map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setCurrentScreen(tab.id)}
+                className={currentScreen === tab.id ? 'active' : ''}
+              >
+                {t(tab.labelKey)}
               </button>
-            )}
-            {!USE_CONSOLE_DEVICE && (
-              <button onClick={() => setCurrentScreen('community')} className={currentScreen === 'community' ? 'active' : ''}>
-                {t('nav.community')}
-              </button>
-            )}
+            ))}
           </div>
 
           {USE_CONSOLE_DEVICE && (
@@ -403,6 +405,8 @@ export default function App() {
           {currentScreen === 'patch' && <PatchEditor />}
           {currentScreen === 'modulations' && <ModulationsEditor />}
           {currentScreen === 'arp' && <ArpFilterEditor />}
+          {currentScreen === 'rompler' && <RomplerEditor />}
+          {currentScreen === 'samples' && <ManageSamples />}
           {currentScreen === 'effects' && <EffectsEditor />}
           {/* Always mounted — preserves state across tab switches */}
           <div style={currentScreen !== 'tools' ? { display: 'none' } : undefined}>

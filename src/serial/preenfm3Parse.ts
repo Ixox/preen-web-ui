@@ -39,6 +39,33 @@ export function parsePresets(lines: string[]): PresetEntry[] {
   return items;
 }
 
+export interface DirEntry {
+  name: string;
+  size: number;
+  isDir: boolean;
+}
+
+/**
+ * Parse `ls` output lines. Files are `f <name> <size>`, directories `d <name>/`.
+ * Skips empty lines, `OK` and `ERR …` trailers.
+ */
+export function parseDirEntries(lines: string[]): DirEntry[] {
+  const out: DirEntry[] = [];
+  for (const line of lines) {
+    if (!line || line === 'OK' || line.startsWith('ERR ')) continue;
+    const file = line.match(/^f\s+(\S+)\s+(\d+)\s*$/);
+    if (file) {
+      out.push({ name: file[1], size: Number(file[2]), isDir: false });
+      continue;
+    }
+    const dir = line.match(/^d\s+(.+?)\/?\s*$/);
+    if (dir) {
+      out.push({ name: dir[1], size: 0, isDir: true });
+    }
+  }
+  return out;
+}
+
 /** Expand an RGB565 value to 8-bit RGBA. */
 export function rgb565ToRgba(v: number, out: Uint8ClampedArray, offset: number): void {
   const r = (v >> 11) & 0x1f;
@@ -182,8 +209,30 @@ export function parseEventLine(line: string): ParamEvent | null {
   return { timbre, ordinal, step };
 }
 
-/** Parse a preset-dump header `D <timbre> <count> preset`. */
-export function parsePresetHeader(
+export type NotificationKind = 'load' | 'engine' | 'name';
+
+export interface StateNotification {
+  kind: NotificationKind;
+  /** 1-based timbre. */
+  timbre: number;
+}
+
+/**
+ * Parse an unsolicited state notification `N <kind> <timbre>`.
+ * The device emits these when a preset is loaded, an engine changes, or a
+ * preset name is committed; the host refetches what it needs.
+ */
+export function parseNotificationLine(line: string): StateNotification | null {
+  const parts = line.trim().split(/\s+/);
+  if (parts.length !== 3 || parts[0] !== 'N') return null;
+  const kind = parts[1];
+  if (kind !== 'load' && kind !== 'engine' && kind !== 'name') return null;
+  const timbre = Number(parts[2]);
+  if (!Number.isInteger(timbre) || timbre < 1) return null;
+  return { kind, timbre };
+}
+
+/** Parse a preset-dump header `D <timbre> <count> preset`. */export function parsePresetHeader(
   line: string,
 ): { timbre: number; count: number } | null {
   const parts = line.split(/\s+/);

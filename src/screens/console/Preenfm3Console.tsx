@@ -4,9 +4,16 @@ import { usePreenfm3Serial } from '../../serial/usePreenfm3Serial';
 import type { LogEntry } from '../../serial/Preenfm3Serial';
 import type { KV } from '../../serial/preenfm3Parse';
 import { useSynthStore } from '../../stores/synthStore';
+import { useUIStore } from '../../stores/uiStore';
+import { FlashFirmwareModal } from './FlashFirmwareModal';
+import { FirmwareDumpModal } from './FirmwareDumpModal';
+import { SDBenchmarkModal } from './SDBenchmarkModal';
 
 const SHOT_W = 240;
 const SHOT_H = 320;
+
+/** How many command lines the console input remembers. */
+const COMMAND_HISTORY_MAX = 50;
 
 const Page = styled.div`
   display: flex;
@@ -14,7 +21,7 @@ const Page = styled.div`
   gap: 14px;
   padding: 14px;
   color: ${(p) => p.theme.colors.text};
-  font-family: var(--app-font-digit);
+  font-family: var(--app-font-family);
 `;
 
 const Presets = styled.div`
@@ -163,31 +170,26 @@ const AutoLabel = styled.label`
   align-items: center;
   gap: 6px;
   color: ${(p) => p.theme.colors.textMuted};
-`;
-
-const Select = styled.select`
-  font: inherit;
-  color: ${(p) => p.theme.colors.text};
-  background: ${(p) => p.theme.colors.button};
-  border: 1px solid ${(p) => p.theme.colors.border};
-  border-radius: 6px;
-  padding: 6px 8px;
-
-  &:disabled {
-    opacity: 0.42;
-    cursor: not-allowed;
-  }
+  cursor: pointer;
+  user-select: none;
 `;
 
 const Main = styled.main`
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 280px);
   gap: 18px;
   align-items: start;
 
   @media (max-width: 760px) {
     grid-template-columns: 1fr;
   }
+`;
+
+const SideColumn = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
 `;
 
 const Panel = styled.section`
@@ -210,63 +212,107 @@ const PanelTitle = styled.h2`
   }
 `;
 
-const CmdRow = styled.div`
+const LogBox = styled.div`
+  margin: 12px 0 0;
+  min-height: 360px;
+  height: calc(34vh + 200px);
   display: flex;
-  gap: 8px;
-  margin-top: 8px;
-
-  input {
-    flex: 1 1 180px;
-    font: inherit;
-    color: ${(p) => p.theme.colors.text};
-    background: ${(p) => p.theme.colors.background};
-    border: 1px solid ${(p) => p.theme.colors.border};
-    border-radius: 6px;
-    padding: 7px 10px;
-    width: 100%;
-  }
-`;
-
-const LogBox = styled.pre`
-  margin: 0;
-  padding: 10px;
-  min-height: 160px;
-  height: 34vh;
-  overflow: auto;
-  background: ${(p) => p.theme.colors.background};
+  flex-direction: column;
+  background: #000;
   border: 1px solid ${(p) => p.theme.colors.border};
   border-radius: 6px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
   font-family: var(--app-font-digit);
-  font-size: 13px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  cursor: text;
 
   @media (max-width: 760px) {
-    height: 28vh;
+    min-height: 320px;
+    height: calc(28vh + 200px);
   }
 `;
 
-const LogLine = styled.span<{ $level: LogEntry['level'] }>`
+/** Scrollable log lines plus the inline prompt. */
+const LogScroll = styled.div`
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 10px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+`;
+
+/** Prompt line, inline with the log: `pfm3>` plus an invisible input. */
+const PromptRow = styled.div`
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding-bottom: 10px;
+`;
+
+const PromptLabel = styled.span`
+  color: #7ddc8b;
+  white-space: nowrap;
+`;
+
+const PromptInput = styled.input`
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  color: #d7e0ea;
+  caret-color: #d7e0ea;
+  background: transparent;
+  border: none;
+  outline: none;
+
+  &::placeholder {
+    color: #5a6572;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+  }
+`;
+
+/** Log colours. The log has a black background in both themes. */
+const LOG_GREEN = '#7ddc8b';
+const LOG_YELLOW = '#f0c66a';
+const LOG_RED = '#ff7f7f';
+const LOG_DEBUG = '#8a97a8';
+const LOG_TEXT = '#d7e0ea';
+const LOG_LIGHT_BLUE = '#90cdf4';
+const LOG_BLUE = '#4299e1';
+const LOG_CYAN = '#4fd1c5';
+
+/**
+ * Colour a log line: commands are green, directory listings get their own
+ * blues/cyan, everything else follows its level.
+ */
+function logLineColor(text: string, level: LogEntry['level']): string {
+  if (text.startsWith('pfm3 > ') || text.startsWith('> ')) return LOG_GREEN;
+  // Directory listings are logged without the `< ` prefix.
+  if (text.startsWith('dir ')) return LOG_CYAN;
+  if (text.startsWith('d ')) return LOG_BLUE;
+  if (text.startsWith('f ')) return LOG_LIGHT_BLUE;
+  if (level === 'ok') return LOG_GREEN;
+  if (level === 'warn') return LOG_YELLOW;
+  if (level === 'err') return LOG_RED;
+  if (level === 'debug') return LOG_DEBUG;
+  return LOG_TEXT;
+}
+
+const LogLine = styled.span<{ $color: string }>`
   display: block;
-  color: ${(p) =>
-    p.$level === 'ok'
-      ? '#7ddc8b'
-      : p.$level === 'warn'
-        ? '#f0c66a'
-        : p.$level === 'err'
-          ? '#ff7f7f'
-          : p.theme.colors.text};
+  color: ${(p) => p.$color};
 `;
 
 const StatusCols = styled.div`
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: 18px;
-  align-items: start;
-
-  @media (max-width: 760px) {
-    grid-template-columns: 1fr;
-  }
+  align-items: stretch;
 `;
 
 const KVGrid = styled.div`
@@ -326,20 +372,18 @@ function FragmentRow({ k, v }: { k: string; v: string }) {
 
 // Memoized so the 4 Hz meter poll (which re-renders the parent) does not
 // re-diff the log/status/stats subtrees unless their data actually changes.
+// Memoized so the 4 Hz meter poll (which re-renders the parent) does not
+// re-diff the log lines unless their data actually changes. The prompt is
+// rendered by the parent, inside the same scroll container.
 const ConsoleLog = memo(function ConsoleLog({ log }: { log: LogEntry[] }) {
-  const logRef = useRef<HTMLPreElement | null>(null);
-  useEffect(() => {
-    const el = logRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [log]);
   return (
-    <LogBox ref={logRef}>
+    <>
       {log.map((entry, i) => (
-        <LogLine key={i} $level={entry.level}>
+        <LogLine key={i} $color={logLineColor(entry.text, entry.level)}>
           {entry.text}
         </LogLine>
       ))}
-    </LogBox>
+    </>
   );
 });
 
@@ -367,23 +411,34 @@ const StatusStats = memo(function StatusStats({
 export function Preenfm3Console() {
   const selectedTimbre = useSynthStore((s) => s.selectedTimbre);
   const setSelectedTimbre = useSynthStore((s) => s.setSelectedTimbre);
+  const pullMeters = useUIStore((s) => s.liveMetersEnabled);
+  const setPullMeters = useUIStore((s) => s.setLiveMetersEnabled);
   const {
     state,
-    autoStatus,
-    autoInterval,
-    setAutoStatus,
-    setAutoInterval,
     connect,
     disconnect,
     runTextCommand,
     loadPresets,
     takeScreenshot,
     clearLog,
+    setLogAll,
     pollMeters,
+    clearMeters,
+    dumpTarget,
   } = usePreenfm3Serial();
 
   const [cmd, setCmd] = useState('');
+  // Command history: newest last, capped at 50 entries.
+  const historyRef = useRef<string[]>([]);
+  const historyIndexRef = useRef(-1); // -1 = editing a fresh line
+  const historyDraftRef = useRef('');
+  const [flashOpen, setFlashOpen] = useState(false);
+  const [dumpOpen, setDumpOpen] = useState(false);
+  const [sdBenchOpen, setSdBenchOpen] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const refocusRef = useRef(false);
+  const logScrollRef = useRef<HTMLDivElement | null>(null);
 
   const {
     connected,
@@ -399,10 +454,13 @@ export function Preenfm3Console() {
     meters,
   } = state;
 
-  // Poll `dump 13` every 250 ms while this page is mounted and connected.
+  // Poll `dump 13` every 250 ms while enabled, mounted and connected.
   // Self-scheduled so a slow reply never piles up requests.
   useEffect(() => {
-    if (!connected) return;
+    if (!connected || !pullMeters) {
+      clearMeters();
+      return;
+    }
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const loop = async () => {
@@ -415,38 +473,12 @@ export function Preenfm3Console() {
       cancelled = true;
       if (timer !== null) clearTimeout(timer);
     };
-  }, [connected, pollMeters]);
-
-  // Pull one screenshot when a connection is established, using the page's
-  // existing screenshot feature. Waits for the connect-time command chain to
-  // finish (busy=false) before firing, and only fires on the edge to connected.
-  const prevConnectedRef = useRef(false);
-  useEffect(() => {
-    if (!connected) {
-      prevConnectedRef.current = false;
-      return;
-    }
-    if (prevConnectedRef.current) return;
-    prevConnectedRef.current = true;
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const attempt = (tries: number) => {
-      if (cancelled) return;
-      if (busy && tries > 0) {
-        timer = setTimeout(() => attempt(tries - 1), 250);
-        return;
-      }
-      void takeScreenshot(true);
-    };
-    attempt(40);
-    return () => {
-      cancelled = true;
-      if (timer !== null) clearTimeout(timer);
-    };
-  }, [connected, busy, takeScreenshot]);
+  }, [connected, pullMeters, pollMeters, clearMeters]);
 
   const dbByNum = new Map<number, number>();
-  for (const m of meters) dbByNum.set(m.num, m.db);
+  if (connected) {
+    for (const m of meters) dbByNum.set(m.num, m.db);
+  }
 
   // Draw screenshot into canvas
   useEffect(() => {
@@ -461,18 +493,58 @@ export function Preenfm3Console() {
 
   const disabled = !connected || busy;
 
+  // The input is disabled while a command runs, which drops the focus; restore
+  // it when the console is idle again so the next line can be typed directly.
+  useEffect(() => {
+    if (!disabled && refocusRef.current) {
+      refocusRef.current = false;
+      inputRef.current?.focus();
+    }
+  }, [disabled]);
+
+  // Keep the newest line and the prompt in view.
+  useEffect(() => {
+    const el = logScrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [log]);
+
+  // Clicking anywhere in the log focuses the prompt, unless the user is
+  // selecting text to copy.
+  const handleLogMouseDown = (e: React.MouseEvent) => {
+    if (e.target === inputRef.current) return;
+    if (window.getSelection()?.toString()) return;
+    e.preventDefault();
+    inputRef.current?.focus();
+  };
+
   const submit = () => {
     const value = cmd.trim();
     if (!value) return;
+    // Remember the line (skip a repeat of the previous one), newest last.
+    const history = historyRef.current;
+    if (history[history.length - 1] !== value) {
+      history.push(value);
+      if (history.length > COMMAND_HISTORY_MAX) history.shift();
+    }
+    historyIndexRef.current = -1;
+    historyDraftRef.current = '';
     setCmd('');
+    // Keep the caret in the command line across the busy round-trip.
+    refocusRef.current = true;
+    inputRef.current?.focus();
     const lower = value.toLowerCase();
+    const dumpMatch = /^(?:dump|d)\s+(\d+)$/.exec(lower);
     if (lower === 'pc' || lower === 'compressed' || lower === 'c') {
       void takeScreenshot(true);
     } else if (lower === 'ps' || lower === 'shot' || lower === 'p') {
       void takeScreenshot(false);
     } else if (lower === 'dump 10' || lower === 'd 10') {
       // Preset-name list has a dedicated parsed view.
-      void loadPresets(value);
+      void loadPresets(value, true);
+    } else if (dumpMatch) {
+      // Route through the binary decoders so the body is consumed and shown as
+      // "<N bytes of binary>" instead of being read as text.
+      void dumpTarget(Number(dumpMatch[1])).catch(() => undefined);
     } else {
       void runTextCommand(value, false);
     }
@@ -494,7 +566,7 @@ export function Preenfm3Console() {
     }, 'image/png');
   };
 
-  const displayPresets = presets.length
+  const displayPresets = connected && presets.length
     ? presets
     : Array.from({ length: 6 }, (_, i) => ({ num: String(i + 1), field: '', name: '' }));
 
@@ -541,20 +613,12 @@ export function Preenfm3Console() {
         <AutoLabel>
           <input
             type="checkbox"
-            checked={autoStatus}
+            checked={pullMeters}
             disabled={!connected}
-            onChange={(e) => setAutoStatus(e.target.checked)}
+            onChange={(e) => setPullMeters(e.target.checked)}
           />
-          Auto status
+          Live meters
         </AutoLabel>
-        <Select
-          value={autoInterval}
-          disabled={!connected || !autoStatus}
-          onChange={(e) => setAutoInterval(Number(e.target.value))}
-        >
-          <option value={2000}>2 s</option>
-          <option value={5000}>5 s</option>
-        </Select>
       </Bar>
 
       <Main className="Preenfm3Console__Main">
@@ -563,65 +627,111 @@ export function Preenfm3Console() {
             <h1>preenfm3 console</h1>
             <ConnLabel $level={connectionLevel}>{connectionLabel}</ConnLabel>
             <Hint>
-              Chromium desktop + Web Serial. Serve from http://localhost; the preenfm3
-              has no web server.
+              Chromium desktop + Web Serial. Serve from http://localhost.
             </Hint>
           </Header>
           <Bar>
-            <Button onClick={() => void runTextCommand('help', false)} disabled={disabled}>
-              Help
+            <Button onClick={() => setFlashOpen(true)} disabled={disabled}>
+              Firmware flash
             </Button>
-            <Button onClick={() => void runTextCommand('status', false)} disabled={disabled}>
-              Status
+            <Button onClick={() => setDumpOpen(true)} disabled={disabled}>
+              Firmware dump
             </Button>
-            <Button onClick={() => void runTextCommand('stats', false)} disabled={disabled}>
-              Stats
+            <Button onClick={() => setSdBenchOpen(true)} disabled={disabled}>
+              SD benchmark
             </Button>
-            <Button style={{ marginLeft: 'auto' }} onClick={clearLog}>
-              Clear
-            </Button>
+            <AutoLabel style={{ marginLeft: 'auto' }}>
+              <input
+                type="checkbox"
+                checked={state.logAll}
+                onChange={(e) => setLogAll(e.target.checked)}
+              />
+              Log all
+            </AutoLabel>
+            <Button onClick={clearLog}>Clear</Button>
           </Bar>
-          <CmdRow>
-            <input
-              value={cmd}
-              placeholder="console command"
-              autoComplete="off"
-              spellCheck={false}
-              disabled={disabled}
-              onChange={(e) => setCmd(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  submit();
-                }
-              }}
-            />
-            <Button onClick={submit} disabled={disabled}>
-              Send
-            </Button>
-          </CmdRow>
 
-          <PanelTitle>Log</PanelTitle>
-          <ConsoleLog log={log} />
-
-          <StatusStats status={status} stats={stats} />
+          <LogBox onMouseDown={handleLogMouseDown}>
+            <LogScroll ref={logScrollRef}>
+              <ConsoleLog log={log} />
+              <PromptRow>
+                <PromptLabel>pfm3 &gt;</PromptLabel>
+                <PromptInput
+                  ref={inputRef}
+                  value={cmd}
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={!connected}
+                  onChange={(e) => {
+                    setCmd(e.target.value);
+                    // Typing leaves history browsing mode.
+                    historyIndexRef.current = -1;
+                    historyDraftRef.current = e.target.value;
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      submit();
+                      return;
+                    }
+                    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                      const history = historyRef.current;
+                      if (history.length === 0) return;
+                      e.preventDefault();
+                      let index = historyIndexRef.current;
+                      if (e.key === 'ArrowUp') {
+                        if (index === -1) {
+                          // Start browsing: keep the half-typed line for later.
+                          historyDraftRef.current = cmd;
+                          index = history.length - 1;
+                        } else if (index > 0) {
+                          index -= 1;
+                        }
+                      } else if (index === -1) {
+                        return;
+                      } else if (index < history.length - 1) {
+                        index += 1;
+                      } else {
+                        // Past the newest entry: back to the draft line.
+                        historyIndexRef.current = -1;
+                        setCmd(historyDraftRef.current);
+                        return;
+                      }
+                      historyIndexRef.current = index;
+                      setCmd(history[index]);
+                    }
+                  }}
+                />
+              </PromptRow>
+            </LogScroll>
+          </LogBox>
         </Panel>
 
-        <Panel>
-          <PanelTitle>Screenshot</PanelTitle>
-          <Bar>
-            <Button onClick={() => void takeScreenshot(true)} disabled={disabled}>
-              Screenshot
-            </Button>
-          </Bar>
-          <Canvas ref={canvasRef} width={SHOT_W} height={SHOT_H} />
-          <DownloadRow>
-            <Button onClick={downloadPng} disabled={!screenshot}>
-              Download PNG
-            </Button>
-          </DownloadRow>
-        </Panel>
+        <SideColumn>
+          <Panel className="Preenfm3Console__Panel">
+            <PanelTitle>Screenshot</PanelTitle>
+            <Bar>
+              <Button onClick={() => void takeScreenshot(true)} disabled={disabled}>
+                Screenshot
+              </Button>
+            </Bar>
+            <Canvas ref={canvasRef} width={SHOT_W} height={SHOT_H} />
+            <DownloadRow>
+              <Button onClick={downloadPng} disabled={!screenshot}>
+                Download PNG
+              </Button>
+            </DownloadRow>
+          </Panel>
+
+          <Panel className="Preenfm3Console__Panel">
+            <StatusStats status={status} stats={stats} />
+          </Panel>
+        </SideColumn>
       </Main>
+
+      {flashOpen && <FlashFirmwareModal onClose={() => setFlashOpen(false)} />}
+      {dumpOpen && <FirmwareDumpModal onClose={() => setDumpOpen(false)} />}
+      {sdBenchOpen && <SDBenchmarkModal onClose={() => setSdBenchOpen(false)} />}
     </Page>
   );
 }

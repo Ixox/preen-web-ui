@@ -20,24 +20,24 @@ export interface Preenfm3SerialState {
   presets: PresetEntry[];
   screenshot: ScreenshotData | null;
   meters: MeterReading[];
+  logAll: boolean;
 }
 
 const MAX_LOG = 2000;
 
 export interface UsePreenfm3Serial {
   state: Preenfm3SerialState;
-  autoStatus: boolean;
-  autoInterval: number;
-  setAutoStatus: (value: boolean) => void;
-  setAutoInterval: (value: number) => void;
   connect: (filtered: boolean) => Promise<void>;
   disconnect: () => Promise<void>;
   runTextCommand: (cmd: string, quiet?: boolean) => Promise<void>;
-  loadPresets: (cmd?: string) => Promise<void>;
+  loadPresets: (cmd?: string, echo?: boolean) => Promise<void>;
   takeScreenshot: (compressed?: boolean) => Promise<void>;
   clearLog: () => void;
+  setLogAll: (value: boolean) => void;
   pollMeters: () => Promise<void>;
+  clearMeters: () => void;
   dumpUserTable: (target: number) => Promise<UserTableDump>;
+  dumpTarget: (target: number) => Promise<void>;
   pushUserTable: (target: number, name: string, samples: number[]) => Promise<void>;
   persistUserTable: (target: number) => Promise<void>;
 }
@@ -59,10 +59,7 @@ export function usePreenfm3Serial(): UsePreenfm3Serial {
   const [presets, setPresets] = useState<PresetEntry[]>(snapshot.presets);
   const [screenshot, setScreenshot] = useState<ScreenshotData | null>(snapshot.screenshot);
   const [meters, setMeters] = useState<MeterReading[]>(snapshot.meters);
-
-  const [autoStatus, setAutoStatus] = useState(false);
-  const [autoInterval, setAutoInterval] = useState(2000);
-  const autoTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [logAll, setLogAllState] = useState(snapshot.logAll);
 
   useEffect(() => {
     const offLog = client.on('log', (entry) => {
@@ -82,6 +79,7 @@ export function usePreenfm3Serial(): UsePreenfm3Serial {
     const offPresets = client.on('presets', setPresets);
     const offShot = client.on('screenshot', setScreenshot);
     const offMeters = client.on('meters', setMeters);
+    const offLogAll = client.on('logAll', setLogAllState);
     return () => {
       offLog();
       offConn();
@@ -91,26 +89,9 @@ export function usePreenfm3Serial(): UsePreenfm3Serial {
       offPresets();
       offShot();
       offMeters();
+      offLogAll();
     };
   }, [client]);
-
-  // Auto status polling
-  useEffect(() => {
-    if (autoTimerRef.current !== null) {
-      clearInterval(autoTimerRef.current);
-      autoTimerRef.current = null;
-    }
-    if (!autoStatus || !connected) return;
-    autoTimerRef.current = setInterval(() => {
-      void client.runTextCommand('status', true);
-    }, autoInterval || 2000);
-    return () => {
-      if (autoTimerRef.current !== null) {
-        clearInterval(autoTimerRef.current);
-        autoTimerRef.current = null;
-      }
-    };
-  }, [autoStatus, autoInterval, connected, client]);
 
   const connect = useCallback(
     async (filtered: boolean) => {
@@ -133,8 +114,8 @@ export function usePreenfm3Serial(): UsePreenfm3Serial {
   );
 
   const loadPresets = useCallback(
-    async (cmd?: string) => {
-      await client.loadPresets(cmd);
+    async (cmd?: string, echo?: boolean) => {
+      await client.loadPresets(cmd, echo);
     },
     [client],
   );
@@ -151,12 +132,29 @@ export function usePreenfm3Serial(): UsePreenfm3Serial {
     setLog([]);
   }, [client]);
 
+  const setLogAll = useCallback(
+    (value: boolean) => {
+      client.setLogAll(value);
+      setLogAllState(value);
+    },
+    [client],
+  );
+
   const pollMeters = useCallback(async () => {
     await client.pollMeters();
   }, [client]);
 
+  const clearMeters = useCallback(() => {
+    client.clearMeters();
+  }, [client]);
+
   const dumpUserTable = useCallback(
     async (target: number) => client.dumpUserTable(target),
+    [client],
+  );
+
+  const dumpTarget = useCallback(
+    async (target: number) => client.dumpTarget(target),
     [client],
   );
 
@@ -184,19 +182,19 @@ export function usePreenfm3Serial(): UsePreenfm3Serial {
       presets,
       screenshot,
       meters,
+      logAll,
     },
-    autoStatus,
-    autoInterval,
-    setAutoStatus,
-    setAutoInterval,
     connect,
     disconnect,
     runTextCommand,
     loadPresets,
     takeScreenshot,
     clearLog,
+    setLogAll,
     pollMeters,
+    clearMeters,
     dumpUserTable,
+    dumpTarget,
     pushUserTable,
     persistUserTable,
   };

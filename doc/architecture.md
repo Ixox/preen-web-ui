@@ -75,6 +75,8 @@ editor is a view over the current patch.
 | `src/components/knobs/` | Low-level rotary `KnobBase`, `SliderBase` and drag math (`knobDrag.ts`). Used everywhere. |
 | `src/components/mutation/` | Patch slots for the mutation/breeder sources. |
 | `src/stores/` | Zustand stores — the app's mutable state. |
+| `src/navigation/` | Tab registry and engine → tab associations (`tabs.ts`), plus `useVisibleTabs` to resolve visible tabs from backend/connection/engine. |
+| `src/rompler/` | Rompler helpers: `wavParse.ts` (dependency-free RIFF/WAVE PCM decoder preserving the true sample rate), `wavDecode.ts` (WAV → normalized per-channel samples), `samplePlot.ts` (min/max downsampling for plotting), `sampleOps.ts` (per-channel normalization, exponential fade ramps, cut/keep, anti-aliased mono/32 kHz/16-bit WAV conversion and push-ready helpers) and `playback.ts` (Web Audio mono/stereo preview). |
 | `src/synth/` | Protocol-agnostic communication seam: `SynthClient`, `ProtocolCodec`, scheduler, events, React hooks, test fakes. |
 | `src/midi/` | MIDI/NRPN backend: transport, NRPN encode/decode, patch serialization, capabilities, MIDI-specific UI. |
 | `src/serial/` | USB-console backend: serial connection, console protocol, parameter table, parsing, patch sync hooks. |
@@ -111,11 +113,38 @@ preserve state.
 | **Patch** | `screens/PatchEditor.tsx` | FM engine: algorithm selector, algorithm graph, carrier controls, modulation indexes, operator tabs/panels, filter. |
 | **Modulations** | `screens/modulationsEditor.tsx` | Grid of LFOs, LFO envelopes, step sequencers, modulation matrix, two note-curve editors. |
 | **Arp** | `screens/ArpFilterEditor.tsx` | Arpeggiator editor (wraps `ArpeggiatorEditor`). |
+| **Rompler** | `screens/RomplerEditor.tsx` | Single-sample editor shown when the selected instrument engine is `ROMP`: WAV import (mono/stereo only), stacked per-channel waveform plots with drag selection, editable 8-char name, Undo/Cut/Keep/Zoom/Reset view, exponential Ramp up/down, anti-aliased mono/32 kHz 16-bit conversion, Web Audio preview, and Push (uploads the converted sample to `0:/samples/<NAME>.wav` over the USB console). Push and import-from-device show a status popup with a transfer progress bar. |
 | **Effects** | `screens/EffectsEditor.tsx` | Placeholder/empty effects screen. |
 | **Tools** | `screens/PreenTools.tsx` | Patch save/load, bank organizer, spectrogram, 4-slot rack, genetic breeder. Hidden in console mode. |
 | **Community** | `screens/CommunityScreen.tsx` | Browse/search/publish community patches, auth, comments. Hidden in console mode. |
 
 `EffectsEditor` is not in the visible tab order and is effectively unused.
+
+### Engine → tab visibility
+
+Which tabs are shown depends on the selected instrument's engine (the preset
+`field`, e.g. `PFM3` or `ROMP`) and on the connection state. This is declared
+declaratively in `src/navigation/tabs.ts`:
+
+- `TAB_ORDER` — display order of every tab.
+- `TAB_META` — per-tab metadata (`labelKey`, `always`, `midiOnly`, `plunge`,
+  `keepMounted`).
+- `ENGINE_TABS` — **the only place to edit engine ↔ tab associations**:
+
+```ts
+export const ENGINE_TABS: Record<EngineId, AppScreen[]> = {
+  PFM3: ['user', 'patch', 'modulations', 'arp'],
+  ROMP: ['rompler'],
+};
+```
+
+`src/navigation/useVisibleTabs.ts` resolves the visible tabs from the backend,
+connection and selected engine (`visibleTabsFor` is a pure, tested helper).
+Rules: the Preenfm3 console tab is always shown; disconnected or unknown-engine
+states show only that tab; MIDI mode assumes `PFM3`; Tools/Community are
+MIDI-only. To add an engine, add an `EngineId` and an `ENGINE_TABS` entry; to
+add a tab, add it to `TAB_ORDER`, `TAB_META`, and the relevant `ENGINE_TABS`
+arrays, then render it in `App.tsx`.
 
 ---
 
@@ -213,6 +242,7 @@ preserve state.
 | `useAuthStore` | `authStore.ts` | JWT user session, login/register/logout, session restore. |
 | `useUIStore` | `uiStore.ts` | Starfield, content width, fonts, knob drag mode, slow-request flag. |
 | `useUserTablesStore` | `userTablesStore.ts` | Cached user oscillator/envelope tables from the serial console. |
+| `useRomplerStore` | `romplerStore.ts` | In-memory Rompler sample (name, per-channel samples, sample rate). Mono or stereo. Not persisted. |
 | `useSpectrogramBridge` | `spectrogramBridge.ts` | Audio-listening state and audio band energies (hot-path mutable object). |
 
 ---

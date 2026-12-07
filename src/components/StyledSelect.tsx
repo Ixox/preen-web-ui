@@ -9,7 +9,7 @@ export interface StyledSelectProps {
 export const StyledSelect = styled.select<StyledSelectProps>`
   background: ${({ theme }) => theme.colors.button};
   color: ${({ theme }) => theme.colors.text};
-  border: 1px solid ${({ theme }) => theme.colors.border};
+  border: 1px solid ${({ theme }) => theme.colors.controlBorder};
   font-family: inherit;
   cursor: pointer;
   box-sizing: border-box;
@@ -24,9 +24,9 @@ export const StyledSelect = styled.select<StyledSelectProps>`
     height: 30px;
   `
       : `
-    border-radius: 4px;
+    border-radius: 6px;
     padding: 4px 24px 4px 10px;
-    font-size: 0.75rem;
+    font-size: 0.8rem;
     width: ${$width ?? ($minWidth ? 'auto' : '100px')};
     max-width: ${$width ?? ($minWidth ? 'none' : '120px')};
     ${$minWidth ? `min-width: ${$minWidth};` : ''}

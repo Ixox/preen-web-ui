@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   decodeRawShot,
   decodeRleShot,
+  parseDirEntries,
   parseKV,
   parsePresets,
+  parseNotificationLine,
   parseUserTableBody,
   parseUserTableHeader,
 } from '../preenfm3Parse';
@@ -128,8 +130,23 @@ describe('parseEventLine', () => {
   });
 });
 
-describe('parsePresetHeader', () => {
-  it('parses D <timbre> <count> preset', () => {
+describe('parseNotificationLine', () => {
+  it('parses N <kind> <timbre>', () => {
+    expect(parseNotificationLine('N load 1')).toEqual({ kind: 'load', timbre: 1 });
+    expect(parseNotificationLine('N engine 2')).toEqual({ kind: 'engine', timbre: 2 });
+    expect(parseNotificationLine('N name 3')).toEqual({ kind: 'name', timbre: 3 });
+  });
+  it('rejects unknown kinds and bad timbres', () => {
+    expect(parseNotificationLine('N other 1')).toBeNull();
+    expect(parseNotificationLine('N load')).toBeNull();
+    expect(parseNotificationLine('N load x')).toBeNull();
+    expect(parseNotificationLine('N load 0')).toBeNull();
+    expect(parseNotificationLine('N load 1 extra')).toBeNull();
+    expect(parseNotificationLine('OK')).toBeNull();
+  });
+});
+
+describe('parsePresetHeader', () => {  it('parses D <timbre> <count> preset', () => {
     expect(parsePresetHeader('D 1 409 preset')).toEqual({ timbre: 1, count: 409 });
   });
   it('rejects other dump kinds', () => {
@@ -144,6 +161,17 @@ describe('parsePresetRecords', () => {
     expect(parsePresetRecords(body, 2)).toEqual([
       { ordinal: 8, step: 420 },
       { ordinal: 1000, step: 16 },
+    ]);
+  });
+});
+
+describe('parseDirEntries', () => {
+  it('parses file and directory lines, skipping trailers', () => {
+    expect(
+      parseDirEntries(['f KICK.wav 12345', 'd sub/', 'OK', 'ERR x', '']),
+    ).toEqual([
+      { name: 'KICK.wav', size: 12345, isDir: false },
+      { name: 'sub', size: 0, isDir: true },
     ]);
   });
 });

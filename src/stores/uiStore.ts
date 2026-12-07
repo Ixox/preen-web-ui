@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 import {
-  CONTENT_WIDTH_OPTIONS,
   DEFAULT_CONTENT_WIDTH,
   type ContentWidth,
 } from '../theme/layout';
@@ -14,9 +13,9 @@ import {
 
 const LS_KEY = 'preenFM3_starfield_enabled';
 const KNOB_MODE_LS_KEY = 'preenFM3_knob_drag_mode';
-const CONTENT_WIDTH_LS_KEY = 'preenFM3_content_width';
 const FONT_FAMILY_LS_KEY = 'preenFM3_font_family';
 const DIGIT_FONT_FAMILY_LS_KEY = 'preenFM3_digit_font_family';
+const LIVE_METERS_LS_KEY = 'preenFM3_live_meters';
 
 export type KnobDragMode = 'circular' | 'vertical';
 
@@ -37,15 +36,23 @@ function loadKnobDragMode(): KnobDragMode {
   }
 }
 
-function loadContentWidth(): ContentWidth {
+function loadLiveMeters(): boolean {
   try {
-    const value = Number(localStorage.getItem(CONTENT_WIDTH_LS_KEY));
-    return (CONTENT_WIDTH_OPTIONS as readonly number[]).includes(value)
-      ? (value as ContentWidth)
-      : DEFAULT_CONTENT_WIDTH;
+    const v = localStorage.getItem(LIVE_METERS_LS_KEY);
+    return v === null ? true : v === 'true';
   } catch {
-    return DEFAULT_CONTENT_WIDTH;
+    return true;
   }
+}
+
+function loadContentWidth(): ContentWidth {
+  // Content width is fixed to "Medium"; ignore any value stored by older builds.
+  try {
+    localStorage.removeItem('preenFM3_content_width');
+  } catch {
+    /* ignore */
+  }
+  return DEFAULT_CONTENT_WIDTH;
 }
 
 function loadFontFamily(): string {
@@ -73,6 +80,8 @@ function loadDigitFontFamily(): string {
 interface UIStore {
   starfieldEnabled: boolean;
   toggleStarfield: () => void;
+  liveMetersEnabled: boolean;
+  setLiveMetersEnabled: (value: boolean) => void;
   knobDragMode: KnobDragMode;
   setKnobDragMode: (mode: KnobDragMode) => void;
   contentWidth: ContentWidth;
@@ -94,13 +103,16 @@ export const useUIStore = create<UIStore>((set, get) => ({
     set({ starfieldEnabled: next });
   },
   knobDragMode: loadKnobDragMode(),
-  setKnobDragMode: (mode) => {
+  liveMetersEnabled: loadLiveMeters(),
+  setLiveMetersEnabled: (value) => {
+    try { localStorage.setItem(LIVE_METERS_LS_KEY, String(value)); } catch { /* ignore */ }
+    set({ liveMetersEnabled: value });
+  },  setKnobDragMode: (mode) => {
     try { localStorage.setItem(KNOB_MODE_LS_KEY, mode); } catch { /* ignore */ }
     set({ knobDragMode: mode });
   },
   contentWidth: loadContentWidth(),
   setContentWidth: (width) => {
-    try { localStorage.setItem(CONTENT_WIDTH_LS_KEY, String(width)); } catch { /* ignore */ }
     set({ contentWidth: width });
   },
   fontFamily: loadFontFamily(),

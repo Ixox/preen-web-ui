@@ -41,6 +41,8 @@ class DumpPort {
       this.pushText('firmware 3.0\nOK\n');
     } else if (cmd === 'stats') {
       this.pushText('cpu 12\nOK\n');
+    } else if (cmd === 'pc' || cmd === 'ps') {
+      this.pushText('ERR busy\n');
     } else if (cmd === 'dump 10') {
       this.pushText('D 10 1 text\nT 1 PFM3 Foo\nOK\n');
     } else if (cmd === 'dump 21') {

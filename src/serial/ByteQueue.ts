@@ -112,4 +112,25 @@ export class ByteQueue {
     this.compact();
     return out;
   }
+
+  /** Return whatever is buffered (at least 1 byte), or reject on timeout. */
+  async readAvailable(timeoutMs: number): Promise<Uint8Array> {
+    const deadline = Date.now() + timeoutMs;
+    while (this.length === 0) {
+      if (this.closed) throw new Error('closed');
+      const remain = deadline - Date.now();
+      if (remain <= 0) throw new Error('timeout');
+      await this.wait(remain);
+    }
+    const out = this.buf.slice(this.r, this.w);
+    this.r = this.w;
+    this.compact();
+    return out;
+  }
+
+  /** Discard every buffered byte. */
+  clear(): void {
+    this.r = 0;
+    this.w = 0;
+  }
 }
