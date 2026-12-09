@@ -109,6 +109,7 @@ preserve state.
 | Tab | File | Contents |
 |---|---|---|
 | **Preenfm3** (console) | `screens/console/Preenfm3Console.tsx` | USB-console view: preset cards (timbre selection), status/stats, meters, log, screenshot. Shown when console mode is active. |
+| **SD card** | `screens/SdCardScreen.tsx` | Four sub-menus over the device SD card, each with Push (one or more local files), Pull (download the selected files), Rename (single file, base name only — the tab's extension is kept) and Delete (confirmation, local backup pulled first). **Banks** lists `.BNK` in `0:/pfm3`, **Firmware** lists `.bin` in `0:/` (the card root, where the bootloader looks), **DX7 Sysex** lists `.syx` in `0:/pfm3/DX7`, **Scala** lists `.scl` in `0:/pfm3/scala`. Multi-select is supported for Pull and Delete; Rename needs exactly one file. Console-only. |
 | **User** | `screens/UserCurves.tsx` | Editor for user oscillator tables and envelope curves, plus built-in waveforms. Uses the serial backend to dump/push tables. |
 | **Patch** | `screens/PatchEditor.tsx` | FM engine: algorithm selector, algorithm graph, carrier controls, modulation indexes, operator tabs/panels, filter. |
 | **Modulations** | `screens/modulationsEditor.tsx` | Grid of LFOs, LFO envelopes, step sequencers, modulation matrix, two note-curve editors. |
@@ -127,8 +128,8 @@ Which tabs are shown depends on the selected instrument's engine (the preset
 declaratively in `src/navigation/tabs.ts`:
 
 - `TAB_ORDER` — display order of every tab.
-- `TAB_META` — per-tab metadata (`labelKey`, `always`, `midiOnly`, `plunge`,
-  `keepMounted`).
+- `TAB_META` — per-tab metadata (`labelKey`, `always`, `midiOnly`, `consoleOnly`,
+  `plunge`, `keepMounted`).
 - `ENGINE_TABS` — **the only place to edit engine ↔ tab associations**:
 
 ```ts
@@ -140,9 +141,11 @@ export const ENGINE_TABS: Record<EngineId, AppScreen[]> = {
 
 `src/navigation/useVisibleTabs.ts` resolves the visible tabs from the backend,
 connection and selected engine (`visibleTabsFor` is a pure, tested helper).
-Rules: the Preenfm3 console tab is always shown; disconnected or unknown-engine
-states show only that tab; MIDI mode assumes `PFM3`; Tools/Community are
-MIDI-only. To add an engine, add an `EngineId` and an `ENGINE_TABS` entry; to
+Rules: the Preenfm3 console tab is always shown; disconnected states show only
+that tab; MIDI mode assumes `PFM3`; Tools/Community are MIDI-only; the SD card
+tab (id `banks`) is console-only (shown second, right after the console,
+whenever the console is connected). To add an engine, add an `EngineId` and an
+`ENGINE_TABS` entry; to
 add a tab, add it to `TAB_ORDER`, `TAB_META`, and the relevant `ENGINE_TABS`
 arrays, then render it in `App.tsx`.
 

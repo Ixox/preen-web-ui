@@ -1,5 +1,6 @@
 export type AppScreen =
   | 'preenfm3'
+  | 'banks'
   | 'user'
   | 'patch'
   | 'modulations'
@@ -22,6 +23,8 @@ export interface TabMeta {
   always?: boolean;
   /** Only available in MIDI mode (hidden in console mode). */
   midiOnly?: boolean;
+  /** Only available in console mode once connected (hidden in MIDI mode). */
+  consoleOnly?: boolean;
   /** Uses the starfield "plunge" movement. */
   plunge?: boolean;
   /** Stays mounted across tab switches to preserve state. */
@@ -31,6 +34,7 @@ export interface TabMeta {
 /** Order in which tabs are displayed. */
 export const TAB_ORDER: AppScreen[] = [
   'preenfm3',
+  'banks',
   'user',
   'patch',
   'modulations',
@@ -43,6 +47,7 @@ export const TAB_ORDER: AppScreen[] = [
 
 export const TAB_META: Record<AppScreen, TabMeta> = {
   preenfm3: { id: 'preenfm3', labelKey: 'nav.preenfm3', always: true },
+  banks: { id: 'banks', labelKey: 'nav.banks', consoleOnly: true },
   user: { id: 'user', labelKey: 'nav.user' },
   patch: { id: 'patch', labelKey: 'nav.patch', plunge: true },
   modulations: { id: 'modulations', labelKey: 'nav.modulations', plunge: true },

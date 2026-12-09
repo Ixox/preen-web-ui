@@ -15,7 +15,7 @@ describe('visibleTabsFor', () => {
           midiConnected: false,
         }),
       ),
-    ).toEqual(['preenfm3', 'user', 'patch', 'modulations', 'arp']);
+    ).toEqual(['preenfm3', 'banks', 'user', 'patch', 'modulations', 'arp']);
   });
 
   it('shows only the console tab when disconnected', () => {
@@ -31,7 +31,7 @@ describe('visibleTabsFor', () => {
     ).toEqual(['preenfm3']);
   });
 
-  it('shows only the console and PreenSamp tabs for a PSAM instrument', () => {
+  it('shows the console, Banks and PreenSamp tabs for a PSAM instrument', () => {
     expect(
       ids(
         visibleTabsFor({
@@ -41,7 +41,7 @@ describe('visibleTabsFor', () => {
           midiConnected: false,
         }),
       ),
-    ).toEqual(['preenfm3', 'samples', 'rompler']);
+    ).toEqual(['preenfm3', 'banks', 'samples', 'rompler']);
   });
 
   it('still recognises the legacy ROMP engine name', () => {
@@ -54,10 +54,10 @@ describe('visibleTabsFor', () => {
           midiConnected: false,
         }),
       ),
-    ).toEqual(['preenfm3', 'samples', 'rompler']);
+    ).toEqual(['preenfm3', 'banks', 'samples', 'rompler']);
   });
 
-  it('shows only the console tab for an unknown engine', () => {
+  it('shows the console and Banks tabs for an unknown engine once connected', () => {
     expect(
       ids(
         visibleTabsFor({
@@ -67,7 +67,20 @@ describe('visibleTabsFor', () => {
           midiConnected: false,
         }),
       ),
-    ).toEqual(['preenfm3']);
+    ).toEqual(['preenfm3', 'banks']);
+  });
+
+  it('hides Banks in MIDI mode', () => {
+    expect(
+      ids(
+        visibleTabsFor({
+          consoleMode: false,
+          connected: false,
+          presetField: null,
+          midiConnected: true,
+        }),
+      ),
+    ).not.toContain('banks');
   });
 
   it('assumes PFM3 in MIDI mode and adds the MIDI-only tabs', () => {

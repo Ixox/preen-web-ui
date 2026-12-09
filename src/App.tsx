@@ -7,6 +7,7 @@ import { ArpFilterEditor } from './screens/ArpFilterEditor';
 import { EffectsEditor } from './screens/EffectsEditor';
 import { RomplerEditor } from './screens/RomplerEditor';
 import { ManageSamples } from './screens/ManageSamples';
+import { SdCardScreen } from './screens/SdCardScreen';
 import { PreenTools } from './screens/PreenTools';
 
 import { MidiMenu } from './midi/ui/MidiMenu';
@@ -401,6 +402,7 @@ export default function App() {
 
         <Main $maxWidth={contentWidth}>
           {currentScreen === 'preenfm3' && <Preenfm3Console />}
+          {currentScreen === 'banks' && <SdCardScreen />}
           {currentScreen === 'user' && <UserCurves />}
           {currentScreen === 'patch' && <PatchEditor />}
           {currentScreen === 'modulations' && <ModulationsEditor />}

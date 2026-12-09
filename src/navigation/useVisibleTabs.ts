@@ -50,6 +50,7 @@ export function visibleTabsFor({
     const meta = TAB_META[id];
     if (meta.always) return true;
     if (meta.midiOnly) return !consoleMode;
+    if (meta.consoleOnly) return consoleMode && connected;
     return visible.has(id);
   }).map((id) => TAB_META[id]);
 }
